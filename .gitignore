@@ -1,0 +1,58 @@
+# Civ 7 Ollama Opponent — local artefacts, never committed.
+# Committed on purpose: config.json (default template), prompts/ (incl.
+# persona packs), mod/, bridge/, tests/, fixtures, spec/plan/prompt/README.
+# See spec.md §12 for the rationale.
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+.eggs/
+build/
+dist/
+*.whl
+
+# --- Tests / tooling ---
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+
+# --- Secrets / local config ---
+.env
+.env.*
+!.env.example
+config.json.bak
+config.local.json
+*.bak
+*.orig
+*~
+
+# --- Bridge runtime artefacts (spec §6, §10) ---
+logs/
+*.log
+*-debug.jsonl
+state/
+debrief-*.md
+memory/lessons.md
+tests/.harness.lock
+
+# --- Release / packaging ---
+*.zip
+*.tar.gz
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
