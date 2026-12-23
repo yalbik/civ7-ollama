@@ -1,0 +1,39 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from bridge.logger import GameLog
+
+
+def test_log_is_readable_and_keeps_raw_json_out_unless_asked(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    log.header(model="m")
+    log.turn(3, "AGE_ANTIQUITY", "Opening")
+    log.thinking("first line\nsecond line")
+    log.did("trained Scout in Pella")
+    log.debug("reply", {"choices": {}})
+
+    text = log.path.read_text(encoding="utf-8")
+    assert log.path.name.startswith("ollama-1-")
+    assert "Turn 3 - Antiquity - Opening" in text
+    assert "    first line\n    second line\n" in text
+    assert "Did: trained Scout in Pella" in text
+    assert "choices" not in text
+    assert list(tmp_path.iterdir()) == [log.path]
+
+
+def test_drafted_answers_are_cut_from_thinking_but_reasoning_stays(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    log.thinking('Scout first {cheap, fast}. I will output:\n{\n "choices": {"a": "o1"}\n}\nThat serves the plan.')
+    text = log.path.read_text(encoding="utf-8")
+    assert "Scout first {cheap, fast}." in text and "That serves the plan." in text
+    assert '"choices"' not in text and "(drafted its answer here)" in text
+
+
+def test_debug_file_is_opt_in_and_announced(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1, log_raw_json=True)
+    log.header(model="m")
+    log.debug("reply", {"choices": {}})
+    assert log.debug_path is not None
+    assert log.debug_path.name in log.path.read_text(encoding="utf-8")
+    assert "choices" in log.debug_path.read_text(encoding="utf-8")

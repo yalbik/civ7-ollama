@@ -1,6 +1,8 @@
 # Civ 7 Ollama Opponent — Specification
 
-Status: research-backed design. No implementation exists yet. See `plan.md` for sequencing and `prompt.md` for the build prompt.
+Status: revised after Phase 0 (2026-12-22); implementation in progress. The bridge reaches the game through
+the **Cohtml UI debugger (TCP 9444)**, not FireTuner, because hotseat games close FireTuner. Evidence is in
+`spikes.md`, settled decisions in `DECISIONS.md`. See `plan.md` for sequencing.
 
 `README.md` is the canonical user-facing deliverable for install, configuration, and operation. It has two sections: a plain-language **For Humans** walkthrough (complete setup for a non-technical user) and a dense **For AIs** specification (preconditions, exact paths/commands, verification, invariants) so a non-technical user can hand the README to an AI assistant to install the mod for them. The README must be kept in sync with §3, §6, and §7 whenever those change; it is a Definition-of-Done item (see `plan.md`).
 
@@ -28,12 +30,10 @@ Ollama opponents later (N instances, one model session per opponent, one log fil
 - The UI JS exposes a rich gameplay API: `Game.*Operations.sendRequest/canStart`
   (Unit/City/Player/DiplomacyDeals), `GameContext.sendTurnComplete`,
   `Players`, `player.Cities/Units/Treasury/Diplomacy`, `GameplayMap`, `engine.on("TurnBegin"…)`.
-- **FireTuner** — a shipped debug port on **TCP 4318** (enable with `EnableTuner 1` in
-  `AppOptions.txt`) — accepts JavaScript evaluation in the running game's UI contexts
-  (Tuner4 protocol, reverse-engineered and published). Two independent projects prove
-  end-to-end LLM play through it: `ghost-ng/FiretunerTerminal` and
-  `petershk/civ7-autopilot` (which handles strategy, every turn, city management,
-  research, diplomacy, age transitions via injected `bot*.js` + `Game.*Operations`).
+- **Debug interfaces** — the game ships two that run JavaScript in the UI context: **FireTuner** (TCP 4318,
+  off by default) and the **Cohtml UI debugger** (Chrome DevTools Protocol, TCP 9444, on by default).
+  `ghost-ng/FiretunerTerminal` documented both, and that the game closes FireTuner in multiplayer and
+  hotseat. `petershk/civ7-autopilot` proves end-to-end LLM play through `Game.*Operations`.
 - Ollama `POST /api/chat` supports `think` (levels discovered via `/api/show`),
   `format` JSON-schema structured outputs, and `options.num_ctx`. The target model is
   installed locally: `muse-glimmer-1.5:latest` (27.9B, Q4_K_S, native context 1,048,576,
@@ -41,68 +41,54 @@ Ollama opponents later (N instances, one model session per opponent, one log fil
   `low|medium|high|xhigh`, default `xhigh`). Requesting `num_ctx: 262144` is therefore
   legal; VRAM is assumed plentiful (dedicated second GPU) but must still be verified
   with `ollama ps` (see §7).
-- **Game lifecycle is automatable.** The same precedent project launches the game
-  itself (`steam.exe -applaunch 1295660`, Steam path from the registry), polls
-  TCP 4318 for readiness, drives the setup screen and "Begin Game" through the
-  UI, and tears the game down (`taskkill /F /IM Civ7_*`, waiting for the process
-  and port to close). There is no headless mode — the real GUI game is launched —
-  but bringing it up and down at will from code is proven, not aspirational.
+- **Game lifecycle is automatable** (proven, `spikes.md` 0.5): `steam.exe -applaunch 1295660`, poll port
+  9444 for readiness, create the hotseat game and press Begin Game through the same calls the menus make,
+  quit with `engine.call('exitToDesktop')`. There is no headless mode — the real GUI game is launched.
 
-### 2.2 The constraint: no documented in-game networking
+### 2.2 The constraint: no in-game networking
 
-No documented, supported way exists for Civ 7 mod JS to make HTTP requests, open sockets,
-or read/write arbitrary files. The game is a sandboxed Coherent web UI, not Node. A
-"pure mod that calls Ollama" is therefore **not** a buildable plan on current evidence.
+Probed in Phase 0.4: `fetch` is undefined, and `XMLHttpRequest` and `WebSocket` exist but nothing they send
+leaves the game. A "pure mod that calls Ollama" is **not** buildable.
 
 ### 2.3 The architecture that follows
 
 A **hybrid**:
 
-1. A real mod (`.modinfo` + shell/game UIScripts) providing game-setup choice,
-   in-game status/config UI, and turn signalling.
+1. A real mod (`.modinfo` + UIScripts) providing status display.
 2. An **external Python bridge** (runs alongside the game) that talks to the game
-   only over FireTuner (TCP 4318) and to Ollama only over HTTP (`127.0.0.1:11434`).
+   only over the UI debugger (`127.0.0.1:9444`) and to Ollama only over HTTP (`127.0.0.1:11434`).
    All Ollama calls, all prompt construction, all logging live in the bridge — never
    in the mod.
 
-Fallback, only if FireTuner is blocked by a patch: a file-bridge (mod writes state
-files, bridge polls them) — **only if** a Phase-0 spike shows the UI JS can touch the
-filesystem. If it cannot, FireTuner is the only channel and that is an accepted,
-documented dependency.
+The bridge injects `bridge/agent.js` into the game UI. It enforces seat ownership, `canStart()` and fog of
+war inside the game, and is re-injected after any UI reload.
 
-### 2.4 The seat problem (Phase-0 spike #1, gating)
+**Security:** the debugger runs code without authentication and listens on all network interfaces
+(`0.0.0.0:9444`) even with stock settings. The README must tell users how to block it with a firewall rule
+(localhost keeps working) or `UIDebugger 0`.
 
-Proven LLM play so far drives the **local** player (autopilot *is* the human seat).
-Whether `Game.*Operations.sendRequest` can legally act for a **non-local AI player**
-whose turn the engine is running internally is unproven; community discussion of
-"UI commands for AI players" treats it as a workaround requiring hiding the human
-from that player's UI.
+### 2.4 The seat (settled in Phase 0.2)
 
-Therefore v1 defines the Ollama opponent as a **driven human/hotseat slot**
-(human = player 0; Ollama = player 1; remaining majors = traditional AI). The bridge
-detects the turn by `GameContext.localPlayerID` switching to the Ollama seat and
-drives it through the normal UI operation path — exactly the proven pattern.
-If the spike proves non-local AI-seat actuation works cleanly, the seat model may
-switch to a true AI seat; the rest of this spec is seat-agnostic (everything is
-keyed by player ID).
+- A true AI seat cannot be actuated (`canStart` is false and requests are ignored).
+- A second human seat exists only in **hotseat**.
 
-Single-player/local only in v1. Multiplayer, online, and save-sharing with a
-non-Ollama build are explicitly out of scope.
+The Ollama opponent is therefore a **driven hotseat seat** (human = player 1 in the UI, ID 0; Ollama =
+player 2, ID 1; remaining majors = traditional AI). The bridge detects its turn by
+`GameContext.localPlayerID`. While it plays, an opaque cover ("Ollama is thinking") hides its map from the
+person at the keyboard; the game's own hotseat curtain is dismissed underneath. The cover lifts only when
+the next human curtain is up. Everything is keyed by player ID.
+
+Single-player/local only in v1. Network multiplayer and save-sharing with a non-Ollama build are out of
+scope.
 
 ## 3. User-visible behaviour
 
 ### 3.1 Game setup
 
-In the game's setup screen, each major-player slot offers a controller choice:
-
-- **Traditional AI** (default, unchanged behaviour)
-- **Ollama opponent**
-
-At most one Ollama opponent is selectable in v1 (enforced in setup UI and re-checked
-by the bridge); the slot picker is designed so N can be lifted later. Choosing
-"Ollama" requires: FireTuner enabled, bridge running, Ollama reachable — checked at
-setup time; if any check fails the slot shows an error and falls back to Traditional
-AI rather than starting a game that stalls.
+The user creates a **hotseat** game. The mod adds an **Ollama opponent** box to the hotseat lobby:
+Player 2 is **Traditional AI** or **Ollama** (which makes that slot human), plus the model and thinking level.
+Without the bridge running, choosing Ollama is refused and the slot stays with the game's AI. At most one
+Ollama opponent in v1; the bridge drives `game.seat` from `config.json`.
 
 ### 3.2 Model, personality, and pacing selection
 
@@ -115,7 +101,7 @@ historical leader; archetype override, §10), and pacing preset
 (`quick` / `standard` / `deep`).
 
 - **Why menus need the bridge:** mod JS has no Ollama access (§2.2), so the
-  panel talks to the bridge over FireTuner. With the bridge down the panel
+  panel talks to the bridge through the UI debugger. With the bridge down the panel
   is read-only — it shows the current `config.json` values and the config
   file's path, and the Ollama slot refuses to start a game. With the bridge
   up, panel changes write `config.json` through the bridge (atomically,
@@ -164,7 +150,7 @@ snapshot (fog-of-war filtered, for Ollama player only)
   -> prompt (system rules + compressed history + snapshot + pending decisions)
   -> POST /api/chat  (stream:false, format: JSON schema, think:<level>, num_ctx:262144)
   -> parse + schema-validate + range/legality pre-check
-  -> execute via FireTuner JS: canStart() then sendRequest(); re-verify state
+  -> execute in the game UI: canStart() then sendRequest(); re-verify state
   -> loop within the turn while end-turn blockers exist (bounded, see §5.3)
   -> sendTurnComplete() only when legal and the seat is still ours
 ```
@@ -352,8 +338,8 @@ skipping is a v1.1 optimization behind a config flag.
 - **Never** issue an operation for a player ID other than the active Ollama seat.
 - **Never** call `sendTurnComplete` while `Game.Notifications.findEndTurnBlocking`
   reports blockers, while the seat is not ours, or while a model call is in flight.
-- All FireTuner calls are serialized (single socket, tagged, retried on UI reload /
-  reconnect — the autopilot pattern), with a per-call timeout.
+- Each debugger call opens its own connection, so a UI reload cannot leave a stale socket. A call that may
+  have reached the game is re-sent only if it is read-only, so an operation is never issued twice.
 
 ### 5.2 Fallback ladder (a turn must always end)
 
@@ -376,25 +362,21 @@ The game must never stall because the model is slow or wrong.
 
 ## 6. Configuration
 
-`config.json` (single source of truth; in-game panel edits it through the bridge):
+`config.json` (single source of truth). Unknown keys are rejected by name. This is what is implemented:
 
 ```json
 {
   "ollama": {"base_url": "http://127.0.0.1:11434", "model": "muse-glimmer-1.5:latest",
-             "num_ctx": 262144, "think": "high", "stream": false,
-             "keep_alive": "30m", "timeout_seconds": 600, "max_model_calls_per_turn": 3,
+             "num_ctx": 262144, "think": "high", "keep_alive": "30m", "timeout_seconds": 600,
              "temperature": 0.3, "temperature_strategist": 0.5},
-  "bridge": {"firetuner_host": "127.0.0.1", "firetuner_port": 4318,
-             "state": "App UI", "poll_seconds": 0.5},
-  "game": {"max_ollama_opponents": 1, "fallback": {"on_ollama_down": "wait",
-             "on_invalid_batch": "reprompt_once_then_heuristic"}},
-  "personality": {"source": "leader", "archetype": "balanced", "flavor_lines": false, "personas_path": "prompts/personas"},
-  "pacing": {"preset": "standard"},
-  "memory": {"enabled": true, "lessons_path": "memory/lessons.md"},
-  "debrief": {"enabled": true},
-  "logging": {"dir": "logs", "log_thinking": true, "verbosity": "normal", "debug": {"log_raw_json": false}}
+  "bridge": {"debugger_host": "127.0.0.1", "debugger_port": 9444, "poll_seconds": 0.5},
+  "game": {"seat": 1, "max_model_calls_per_turn": 3, "max_actions_per_turn": 60,
+           "max_turn_seconds": 600, "strategy_review_turns": 10},
+  "logging": {"dir": "logs", "state_dir": "state", "log_thinking": true, "debug": {"log_raw_json": false}}
 }
 ```
+
+Phase 5 adds `personality`, `pacing`, `memory` and `debrief` sections (§10) when those features exist.
 
 No secrets in config or repo; no `.env` needed (Ollama is local, unauthenticated).
 If a key is ever added for a remote model, it goes in an untracked `.env` and
@@ -403,9 +385,9 @@ If a key is ever added for a remote model, it goes in an untracked `.env` and
 ### 6.1 Paths
 
 - Mod install: `%LOCALAPPDATA%\Firaxis Games\Sid Meier's Civilization VII\Mods\ollama-opponent\`
-- Logs: `<mod install>\logs\` (bridge writes them; the mod never writes files).
-- `AppOptions.txt` (`EnableTuner 1`) is a user setup step, documented in the README
-  and checked by the bridge at startup (warn, don't edit the file silently).
+- Logs: `logging.dir`, relative to the folder holding `config.json` (the bridge writes them; the mod never
+  writes files).
+- `AppOptions.txt` needs no edit: `UIDebugger` is on by default.
 - `README.md` documents install, configuration, startup order, log reading, and
   troubleshooting in its Human section, and the machine-readable procedure and
   invariants in its AI section; config/GPU/num_ctx changes must update it.
@@ -434,25 +416,24 @@ through a lifecycle harness (`tests/game_harness.py`, see `plan.md` Testing
 Strategy) that owns the game process end to end:
 
 - **Launch at will:** resolve `SteamExe` from the registry, launch with
-  `steam.exe -applaunch 1295660`, then gate on readiness — TCP 4318 open,
-  `LSQ:` enumerates states, and a probe eval in `App UI` succeeds. Polling
-  with a generous timeout; never assume a fixed sleep is readiness.
-- **Tuner on, reversibly:** prefer the Steam launch option `-EnableTuner 1`
-  if Phase 0 confirms it; otherwise back up `AppOptions.txt`, set
-  `EnableTuner 1`, and restore the original on teardown. A test must never
-  permanently change the user's settings.
-- **Setup at will:** drive the setup screen and "Begin Game" through the
-  FireTuner/UI path (the proven autopilot pattern), on a fixed small map
-  and seed, with the Ollama seat and remaining slots as specified.
-- **Teardown at will, always:** graceful quit first, then force-kill
-  `Civ7_*` (and a stray `FiraxisCrashReporter.exe`), wait until the process
-  is gone **and** port 4318 is closed, then restore `AppOptions.txt` and
-  remove test-created saves. Teardown runs in a pytest fixture finalizer —
-  it must execute even when the test fails, times out, or the game crashes.
+  `steam.exe -applaunch 1295660`, then gate on readiness — TCP 9444 open and
+  the main menu mounted. Polling with a generous timeout; never assume a
+  fixed sleep is readiness.
+- **Settings, reversibly:** snapshot `AppOptions.txt`, the other option files
+  the game rewrites, and the whole `Saves` tree (test games overwrite the
+  user's autosaves) before launch; restore all of them byte-for-byte after.
+- **Setup at will:** create the hotseat game and press "Begin Game" with the
+  calls the menus make, on a tiny map with fixed seeds. Difficulty is above
+  King so the advisor popup does not cover the screen.
+- **Teardown at will, always:** graceful quit first, then force-kill only the
+  process IDs the harness launched (never by image name), wait until the game
+  and its debug ports are gone, then restore the files. Teardown runs in a
+  pytest fixture finalizer — it must execute even when the test fails, times
+  out, or the game crashes. A run that died without tearing down is restored
+  only by an explicit `recover` command.
 - **Isolation:** refuse to run if a Civ 7 process is already running unless
-  an explicit `--adopt-running-game` flag is given (adopting means the
-  harness must not kill a game it did not launch). A single-instance lock
-  file prevents two harnesses from fighting over the game and port.
+  adopting it is requested (then the harness kills and restores nothing). A
+  machine-wide lock file prevents two harnesses from fighting over the game.
 - **Repeatability:** a Tier 3 test is only accepted after it passes from a
   clean launch, repeatedly (≥3 consecutive clean runs). One green run
   proves nothing against a patch-sensitive, non-deterministic game.
@@ -541,7 +522,7 @@ top of the correctness core, never instead of it.
 - **One-click start and doctor.** A `bridge/launch.py` launcher starts
   Ollama (if not running), the bridge, and the game in the correct order,
   and a `bridge/doctor.py` preflight checks Python, Ollama + model tag,
-  GPU context, `EnableTuner 1`, mod install, and config validity, printing
+  GPU context, the debug port, mod install, and config validity, printing
   plain-language fixes. The Human README leads with the launcher when it
   ships; the manual steps remain as the fallback.
 - **Comfort.** Log verbosity (`quiet` / `normal` / `verbose`) and a status-
@@ -557,8 +538,8 @@ top of the correctness core, never instead of it.
 - Detect likely-conflicting mods (other AI-replacement or UI mods) at
   startup and warn before a game is created; never silently disable a
   user's other mods.
-- Recover, don't restart-from-scratch: bridge reconnect after FireTuner
-  drops, seat/turn re-detection after save/load or game crash, model
+- Recover, don't restart-from-scratch: the bridge reconnects per call,
+  seat/turn re-detection after save/load or game crash, model
   re-load after Ollama restart — all without losing the strategy state or
   the open log file.
 - **Strategy state is persisted, not held only in memory:** the bridge
@@ -577,11 +558,11 @@ top of the correctness core, never instead of it.
   can influence a *choice* only through the same legal-option menus as
   everything else.
 - **No telemetry, no network egress:** the bridge talks only to
-  `127.0.0.1:4318` and `127.0.0.1:11434`. Nothing is phoned home, ever;
+  `127.0.0.1:9444` and `127.0.0.1:11434`. Nothing is phoned home, ever;
   logs contain no secrets (there are none to contain — no API keys).
-- **Harness never deletes user saves:** Tier 3 cleanup removes only saves
-  the harness itself created, tracked in a run manifest written before
-  the game is launched.
+- **Harness leaves user saves as they were:** the whole `Saves` tree is
+  snapshotted before launch and restored byte-for-byte after, because test
+  games overwrite the user's autosaves.
 - Config is validated on load with a plain-language error naming the bad
   key; the previous known-good config is preserved as `config.json.bak`
   when the in-game picker writes a new one.
@@ -597,12 +578,13 @@ top of the correctness core, never instead of it.
 - Versioning: one version number shared by the mod, bridge, and prompt
   packs; the tested Civ 7 patch and Ollama version are pinned in the
   README and checked by `doctor.py`. A release is a zip containing
-  `mod/`, `bridge/`, `prompts/`, `config.json`, and `README.md`, with an
-  install path that matches §6.1 exactly.
+  `mod/`, `bridge/`, `config.json`, `requirements.txt`, `install.ps1`,
+  `uninstall.ps1`, `LICENSE` and `README.md`, with an install path that
+  matches §6.1 exactly.
 - Legal: this is an unofficial, community project. It is not affiliated
   with, endorsed by, or supported by Firaxis or 2K. It is intended for
   local, single-player use only — not for online/multiplayer play,
-  competitive play, or redistribution of game assets. FireTuner is a
+  competitive play, or redistribution of game assets. The UI debugger is a
   debug feature of the game; use it at your own risk and re-verify
   after patches.
 

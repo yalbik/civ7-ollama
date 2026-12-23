@@ -1,5 +1,10 @@
 # Civ 7 Ollama Opponent — Implementation Plan
 
+> **Revised after Phase 0 (2026-12-22).** The game is reached through the UI debugger (port 9444), not
+> FireTuner (port 4318), and no `AppOptions.txt` edit is needed. Where the text below says FireTuner,
+> Tuner4, `EnableTuner` or 4318, read the UI debugger; `bridge/tuner.py` is `bridge/cdp.py`, and
+> `executor.py` is `bridge/engine.py` plus `bridge/agent.js`. See `DECISIONS.md`.
+
 Companion to `spec.md`. Order matters: Phase 0 gates everything. Do not build the
 full bridge before the seat and channel spikes pass. Each phase ends with a
 checkpoint that must pass before the next begins.

@@ -1,0 +1,5 @@
+websocket-client==1.9.2
+
+# Development
+pytest==9.2.0
+mypy==2.5.0

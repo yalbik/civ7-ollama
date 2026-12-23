@@ -1,0 +1,395 @@
+{
+ "turn": 8,
+ "age": "AGE_ANTIQUITY",
+ "ageProgress": [
+  8,
+  93
+ ],
+ "me": {
+  "leaderType": "LEADER_XERXES",
+  "leader": "Xerxes, King of Kings",
+  "civType": "CIVILIZATION_PERSIA",
+  "civ": "Achaemenid Persia",
+  "leaderTraits": [
+   "Crusher of Rebellions: +3 Combat Strength for Units that are attacking in neutral or enemy territory. Gain 100 culture Culture and gold Gold per Age when you capture a Settlement for the first time. +10% gold Gold in all Settlements, doubled in Captured Settlements from any Age. +1 Settlement Limit each Age.",
+   "leader aggressive",
+   "leader attribute economic",
+   "leader attribute militaristic",
+   "aq military victory",
+   "ex military victory",
+   "mo military victory"
+  ],
+  "civTraits": [
+   "antiquity civ",
+   "persia",
+   "Hamarana Council: +3 Combat Strength for Infantry Units when attacking. Army Commanders start with a free Promotion. +30% production Production towards constructing the Gate of All Nations.",
+   "attribute economic",
+   "attribute economic tot ex",
+   "attribute economic tot mo",
+   "attribute militaristic",
+   "attribute militaristic tot ex",
+   "attribute militaristic tot mo"
+  ]
+ },
+ "mapSize": [
+  60,
+  38
+ ],
+ "economy": {
+  "gold": 40,
+  "influence": 70,
+  "goldPerTurn": 6.1,
+  "science": 10,
+  "culture": 10,
+  "production": 11,
+  "food": 5,
+  "happiness": 5
+ },
+ "settlements": {
+  "count": 1,
+  "cap": 4
+ },
+ "cities": [
+  {
+   "id": {
+    "owner": 1,
+    "id": 65536,
+    "type": 1
+   },
+   "name": "P\u0101rsa",
+   "town": false,
+   "capital": true,
+   "at": [
+    43,
+    26
+   ],
+   "population": 3,
+   "queue": {
+    "item": "Scout",
+    "turns": 1
+   },
+   "unrest": false
+  }
+ ],
+ "units": [
+  {
+   "id": {
+    "owner": 1,
+    "id": 131072,
+    "type": 26
+   },
+   "type": "SCOUT",
+   "at": [
+    35,
+    23
+   ],
+   "moves": 2,
+   "hp": 100,
+   "maxHp": 100,
+   "civilian": false,
+   "founder": false
+  },
+  {
+   "id": {
+    "owner": 1,
+    "id": 196609,
+    "type": 26
+   },
+   "type": "SCOUT",
+   "at": [
+    46,
+    32
+   ],
+   "moves": 2,
+   "hp": 100,
+   "maxHp": 100,
+   "civilian": false,
+   "founder": false
+  },
+  {
+   "id": {
+    "owner": 1,
+    "id": 262146,
+    "type": 26
+   },
+   "type": "SCOUT",
+   "at": [
+    44,
+    24
+   ],
+   "moves": 2,
+   "hp": 100,
+   "maxHp": 100,
+   "civilian": false,
+   "founder": false
+  }
+ ],
+ "research": {
+  "tech": "Animal Husbandry",
+  "civic": null
+ },
+ "legacyScores": [
+  [
+   "LEGACY_PATH_ANTIQUITY_CULTURE",
+   0
+  ],
+  [
+   "LEGACY_PATH_ANTIQUITY_MILITARY",
+   0
+  ],
+  [
+   "LEGACY_PATH_ANTIQUITY_SCIENCE",
+   0
+  ],
+  [
+   "LEGACY_PATH_ANTIQUITY_ECONOMIC",
+   0
+  ]
+ ],
+ "known": [
+  {
+   "id": 0,
+   "name": "Napoleon, Revolutionary",
+   "civ": "French Empire",
+   "kind": "major",
+   "atWar": false
+  },
+  {
+   "id": 7,
+   "name": "Phoenician",
+   "civ": "Villages",
+   "kind": "independent",
+   "atWar": false
+  },
+  {
+   "id": 10,
+   "name": "Xianbei",
+   "civ": "Villages",
+   "kind": "independent",
+   "atWar": true
+  },
+  {
+   "id": 15,
+   "name": "Jie",
+   "civ": "Villages",
+   "kind": "independent",
+   "atWar": true
+  }
+ ],
+ "seen": {
+  "units": [
+   {
+    "owner": 15,
+    "type": "SCOUT",
+    "at": [
+     45,
+     32
+    ],
+    "distance": 1,
+    "hostile": true
+   },
+   {
+    "owner": 0,
+    "type": "SCOUT",
+    "at": [
+     44,
+     31
+    ],
+    "distance": 2,
+    "hostile": false
+   },
+   {
+    "owner": 15,
+    "type": "WARRIOR",
+    "at": [
+     45,
+     34
+    ],
+    "distance": 2,
+    "hostile": true
+   }
+  ],
+  "cities": []
+ },
+ "resources": [
+  {
+   "at": [
+    43,
+    28
+   ],
+   "resource": "TIN"
+  },
+  {
+   "at": [
+    44,
+    29
+   ],
+   "resource": "GYPSUM"
+  },
+  {
+   "at": [
+    42,
+    23
+   ],
+   "resource": "PEARLS"
+  },
+  {
+   "at": [
+    41,
+    29
+   ],
+   "resource": "IVORY"
+  },
+  {
+   "at": [
+    41,
+    28
+   ],
+   "resource": "CRABS"
+  },
+  {
+   "at": [
+    44,
+    30
+   ],
+   "resource": "WILD_GAME"
+  },
+  {
+   "at": [
+    43,
+    30
+   ],
+   "resource": "COTTON"
+  },
+  {
+   "at": [
+    36,
+    24
+   ],
+   "resource": "JADE"
+  },
+  {
+   "at": [
+    34,
+    21
+   ],
+   "resource": "FISH"
+  },
+  {
+   "at": [
+    34,
+    25
+   ],
+   "resource": "COWRIE"
+  },
+  {
+   "at": [
+    36,
+    27
+   ],
+   "resource": "CAMELS"
+  },
+  {
+   "at": [
+    45,
+    32
+   ],
+   "resource": "SILVER"
+  },
+  {
+   "at": [
+    45,
+    33
+   ],
+   "resource": "HARDWOOD"
+  }
+ ],
+ "rules": {
+  "victories": [
+   {
+    "type": "VICTORY_DOMINATION",
+    "name": "Domination Victory",
+    "rule": "Capture all settlements not owned by Independent Powers or City-States."
+   },
+   {
+    "type": "VICTORY_SCORE",
+    "name": "Score",
+    "rule": "Have the highest score by the end of the game."
+   },
+   {
+    "type": "VICTORY_MILITARY_MODERN",
+    "name": "LOC_VICTORY_MODERN_MILITARY_NAME",
+    "rule": "Maximize the greatest Dominion of all other players."
+   },
+   {
+    "type": "VICTORY_CULTURE_MODERN",
+    "name": "LOC_VICTORY_MODERN_CULTURE_NAME",
+    "rule": "Maximize the greatest Tourism output of all other players."
+   },
+   {
+    "type": "VICTORY_ECONOMIC_MODERN",
+    "name": "LOC_VICTORY_MODERN_ECONOMIC_NAME",
+    "rule": "Maximize the greatest GDP output of all other players."
+   },
+   {
+    "type": "VICTORY_SCIENCE_MODERN",
+    "name": "LOC_VICTORY_MODERN_SCIENCE_NAME",
+    "rule": "Maximize the greatest Innovation output of all other players."
+   }
+  ],
+  "legacyPaths": [
+   {
+    "type": "LEGACY_PATH_ANTIQUITY_CULTURE",
+    "name": "Wonders of the Ancient World",
+    "rule": "Build 7 World Wonders.",
+    "milestones": [
+     2,
+     4,
+     7
+    ]
+   },
+   {
+    "type": "LEGACY_PATH_ANTIQUITY_MILITARY",
+    "name": "Pax Imperatoria",
+    "rule": "Have 12 Towns or Cities in your empire. Conquered Settlements count as 2.",
+    "milestones": [
+     6,
+     9,
+     12
+    ]
+   },
+   {
+    "type": "LEGACY_PATH_ANTIQUITY_SCIENCE",
+    "name": "Great Library",
+    "rule": "Display 10 Codices in your empire.",
+    "milestones": [
+     3,
+     6,
+     10
+    ]
+   },
+   {
+    "type": "LEGACY_PATH_ANTIQUITY_ECONOMIC",
+    "name": "Silk Roads",
+    "rule": "Assign 20 Resources to your Settlements.",
+    "milestones": [
+     7,
+     14,
+     20
+    ]
+   }
+  ]
+ },
+ "available": {
+  "tech": [
+   "Animal Husbandry (3 turns) unlocks: Saw Pit, Slinger, Burning Arrow, Hul'che, Chu-Ko-Nu",
+   "Sailing (5 turns) unlocks: Harbor, Galley, Dhow, Kalia",
+   "Writing (9 turns) unlocks: Library, Research Initiative"
+  ],
+  "civic": [
+   "Mysticism (8 turns) unlocks: Priesthood, Altar",
+   "Discipline (8 turns) unlocks: Survey, Dur-Sharrukin, Army Commander, Hazarapatis, Legatus",
+   "Spada (10 turns) unlocks: Kara I, Gate of All Nations"
+  ]
+ }
+}

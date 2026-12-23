@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Database>
+	<EnglishText>
+		<Row Tag="LOC_OLLAMA_MOD_NAME">
+			<Text>Ollama Opponent</Text>
+		</Row>
+		<Row Tag="LOC_OLLAMA_MOD_DESCRIPTION">
+			<Text>Choose a local Ollama model to play a hotseat seat. Needs the Ollama Opponent helper program running on this PC.</Text>
+		</Row>
+		<Row Tag="LOC_OLLAMA_PANEL_TITLE">
+			<Text>Ollama opponent</Text>
+		</Row>
+		<Row Tag="LOC_OLLAMA_PANEL_CONTROLLER">
+			<Text>Player {1_Number}</Text>
+		</Row>
+		<Row Tag="LOC_OLLAMA_PANEL_TRADITIONAL">
+			<Text>Traditional AI</Text>
+		</Row>
+		<Row Tag="LOC_OLLAMA_PANEL_OLLAMA">
+			<Text>Ollama</Text>
+		</Row>
+		<Row Tag="LOC_OLLAMA_PANEL_MODEL">
+			<Text>Model</Text>
+		</Row>
+		<Row Tag="LOC_OLLAMA_PANEL_THINKING">
+			<Text>Thinking</Text>
+		</Row>
+		<Row Tag="LOC_OLLAMA_PANEL_READY">
+			<Text>Helper program connected. These settings are fixed once the game starts.</Text>
+		</Row>
+		<Row Tag="LOC_OLLAMA_PANEL_NO_BRIDGE">
+			<Text>The helper program is not running, so Ollama cannot be chosen. Start it, or edit config.json.</Text>
+		</Row>
+		<Row Tag="LOC_OLLAMA_PANEL_PROBLEM">
+			<Text>Problem: {1_Message}</Text>
+		</Row>
+	</EnglishText>
+</Database>

@@ -1,0 +1,32 @@
+{
+  "ollama": {
+    "base_url": "http://127.0.0.1:11434",
+    "model": "muse-glimmer-1.5:latest",
+    "num_ctx": 262144,
+    "think": "xhigh",
+    "keep_alive": "30m",
+    "timeout_seconds": 600,
+    "temperature": 0.3,
+    "temperature_strategist": 0.5
+  },
+  "bridge": {
+    "debugger_host": "127.0.0.1",
+    "debugger_port": 9444,
+    "poll_seconds": 0.5
+  },
+  "game": {
+    "seat": 1,
+    "max_model_calls_per_turn": 3,
+    "max_actions_per_turn": 60,
+    "max_turn_seconds": 600,
+    "strategy_review_turns": 10
+  },
+  "logging": {
+    "dir": "logs",
+    "state_dir": "state",
+    "log_thinking": true,
+    "debug": {
+      "log_raw_json": false
+    }
+  }
+}

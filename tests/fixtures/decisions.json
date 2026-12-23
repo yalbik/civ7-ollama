@@ -1,0 +1,542 @@
+[
+ {
+  "key": "unit_131072",
+  "kind": "unit",
+  "subject": "SCOUT at (35,23), 2 moves",
+  "options": [
+   {
+    "label": "Move to (36,25) FLAT ; 1 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 131072,
+      "type": 26
+     },
+     "x": 36,
+     "y": 25
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 1,
+    "key": "o1"
+   },
+   {
+    "label": "Move to (34,23) FLAT ; 1 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 131072,
+      "type": 26
+     },
+     "x": 34,
+     "y": 23
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 1,
+    "key": "o2"
+   },
+   {
+    "label": "Move to (36,24) FLAT JADE; 1 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 131072,
+      "type": 26
+     },
+     "x": 36,
+     "y": 24
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 1,
+    "key": "o3"
+   },
+   {
+    "label": "Move to (34,24) FLAT ; 0 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 131072,
+      "type": 26
+     },
+     "x": 34,
+     "y": 24
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 0,
+    "key": "o4"
+   },
+   {
+    "label": "Move to (35,24) FLAT ; 0 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 131072,
+      "type": 26
+     },
+     "x": 35,
+     "y": 24
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 0,
+    "key": "o5"
+   },
+   {
+    "label": "Explore automatically",
+    "action": {
+     "type": "unit_operation",
+     "unit": {
+      "owner": 1,
+      "id": 131072,
+      "type": 26
+     },
+     "operation": "UNITOPERATION_AUTOMATE_EXPLORE"
+    },
+    "tags": [
+     "explore"
+    ],
+    "key": "o6"
+   },
+   {
+    "label": "Sleep until an enemy appears",
+    "action": {
+     "type": "unit_operation",
+     "unit": {
+      "owner": 1,
+      "id": 131072,
+      "type": 26
+     },
+     "operation": "UNITOPERATION_ALERT"
+    },
+    "tags": [
+     "alert"
+    ],
+    "key": "o7"
+   },
+   {
+    "label": "Do nothing this turn",
+    "action": {
+     "type": "unit_operation",
+     "unit": {
+      "owner": 1,
+      "id": 131072,
+      "type": 26
+     },
+     "operation": "UNITOPERATION_SKIP_TURN"
+    },
+    "tags": [
+     "skip"
+    ],
+    "key": "o8"
+   }
+  ],
+  "default": "o1"
+ },
+ {
+  "key": "unit_196609",
+  "kind": "unit",
+  "subject": "SCOUT at (46,32), 2 moves",
+  "options": [
+   {
+    "label": "Move to (46,34) FLAT ; 9 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 196609,
+      "type": 26
+     },
+     "x": 46,
+     "y": 34
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 9,
+    "key": "o1"
+   },
+   {
+    "label": "Move to (46,33) FLAT ; 6 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 196609,
+      "type": 26
+     },
+     "x": 46,
+     "y": 33
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 6,
+    "key": "o2"
+   },
+   {
+    "label": "Move to (47,32) FLAT ; 6 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 196609,
+      "type": 26
+     },
+     "x": 47,
+     "y": 32
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 6,
+    "key": "o3"
+   },
+   {
+    "label": "Move to (45,33) FLAT HARDWOOD; 5 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 196609,
+      "type": 26
+     },
+     "x": 45,
+     "y": 33
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 5,
+    "key": "o4"
+   },
+   {
+    "label": "Move to (46,31) FLAT ; 4 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 196609,
+      "type": 26
+     },
+     "x": 46,
+     "y": 31
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 4,
+    "key": "o5"
+   },
+   {
+    "label": "Do nothing this turn",
+    "action": {
+     "type": "unit_operation",
+     "unit": {
+      "owner": 1,
+      "id": 196609,
+      "type": 26
+     },
+     "operation": "UNITOPERATION_SKIP_TURN"
+    },
+    "tags": [
+     "skip"
+    ],
+    "key": "o6"
+   }
+  ],
+  "default": "o1"
+ },
+ {
+  "key": "unit_262146",
+  "kind": "unit",
+  "subject": "SCOUT at (44,24), 2 moves",
+  "options": [
+   {
+    "label": "Move to (44,22) NAVIGABLE_RIVER ; 9 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 262146,
+      "type": 26
+     },
+     "x": 44,
+     "y": 22
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 9,
+    "key": "o1"
+   },
+   {
+    "label": "Move to (45,25) HILL ; 7 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 262146,
+      "type": 26
+     },
+     "x": 45,
+     "y": 25
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 7,
+    "key": "o2"
+   },
+   {
+    "label": "Move to (44,23) NAVIGABLE_RIVER ; 6 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 262146,
+      "type": 26
+     },
+     "x": 44,
+     "y": 23
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 6,
+    "key": "o3"
+   },
+   {
+    "label": "Move to (45,24) FLAT ; 5 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 262146,
+      "type": 26
+     },
+     "x": 45,
+     "y": 24
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 5,
+    "key": "o4"
+   },
+   {
+    "label": "Move to (45,26) HILL ; 4 unexplored tiles nearby",
+    "action": {
+     "type": "move_unit",
+     "unit": {
+      "owner": 1,
+      "id": 262146,
+      "type": 26
+     },
+     "x": 45,
+     "y": 26
+    },
+    "tags": [
+     "move"
+    ],
+    "unexplored": 4,
+    "key": "o5"
+   },
+   {
+    "label": "Explore automatically",
+    "action": {
+     "type": "unit_operation",
+     "unit": {
+      "owner": 1,
+      "id": 262146,
+      "type": 26
+     },
+     "operation": "UNITOPERATION_AUTOMATE_EXPLORE"
+    },
+    "tags": [
+     "explore"
+    ],
+    "key": "o6"
+   },
+   {
+    "label": "Sleep until an enemy appears",
+    "action": {
+     "type": "unit_operation",
+     "unit": {
+      "owner": 1,
+      "id": 262146,
+      "type": 26
+     },
+     "operation": "UNITOPERATION_ALERT"
+    },
+    "tags": [
+     "alert"
+    ],
+    "key": "o7"
+   },
+   {
+    "label": "Do nothing this turn",
+    "action": {
+     "type": "unit_operation",
+     "unit": {
+      "owner": 1,
+      "id": 262146,
+      "type": 26
+     },
+     "operation": "UNITOPERATION_SKIP_TURN"
+    },
+    "tags": [
+     "skip"
+    ],
+    "key": "o8"
+   }
+  ],
+  "default": "o1"
+ },
+ {
+  "key": "civic",
+  "kind": "civic",
+  "subject": "Choose the next civic",
+  "options": [
+   {
+    "label": "Mysticism (8 turns) unlocks: Priesthood, Altar",
+    "action": {
+     "type": "set_civic",
+     "node": "NODE_CIVIC_AQ_MAIN_MYSTICISM",
+     "args": {
+      "ProgressionTreeNodeType": 1301158071
+     }
+    },
+    "tags": [
+     "civic"
+    ],
+    "turns": 8,
+    "key": "o1"
+   },
+   {
+    "label": "Discipline (8 turns) unlocks: Survey, Dur-Sharrukin, Army Commander, Hazarapatis, Legatus",
+    "action": {
+     "type": "set_civic",
+     "node": "NODE_CIVIC_AQ_MAIN_DISCIPLINE",
+     "args": {
+      "ProgressionTreeNodeType": -1957642538
+     }
+    },
+    "tags": [
+     "civic"
+    ],
+    "turns": 8,
+    "key": "o2"
+   },
+   {
+    "label": "Spada (10 turns) unlocks: Kara I, Gate of All Nations",
+    "action": {
+     "type": "set_civic",
+     "node": "NODE_CIVIC_AQ_PERSIA_SPADA",
+     "args": {
+      "ProgressionTreeNodeType": -1318923007
+     }
+    },
+    "tags": [
+     "civic"
+    ],
+    "turns": 10,
+    "key": "o3"
+   }
+  ],
+  "default": "o1"
+ },
+ {
+  "key": "government",
+  "kind": "government",
+  "subject": "Choose a government",
+  "options": [
+   {
+    "label": "Adopt Classical Republic. This Government grants you a choice between these effects during a Celebration.",
+    "action": {
+     "type": "set_government",
+     "name": "GOVERNMENT_CLASSICAL_REPUBLIC",
+     "args": {
+      "GovernmentType": 0,
+      "Action": -1326475004
+     }
+    },
+    "tags": [],
+    "key": "o1"
+   },
+   {
+    "label": "Adopt Despotism. This Government grants you a choice between these effects during a Celebration.",
+    "action": {
+     "type": "set_government",
+     "name": "GOVERNMENT_DESPOTISM",
+     "args": {
+      "GovernmentType": 1,
+      "Action": -1326475004
+     }
+    },
+    "tags": [],
+    "key": "o2"
+   },
+   {
+    "label": "Adopt Oligarchy. This Government grants you a choice between these effects during a Celebration.",
+    "action": {
+     "type": "set_government",
+     "name": "GOVERNMENT_OLIGARCHY",
+     "args": {
+      "GovernmentType": 2,
+      "Action": -1326475004
+     }
+    },
+    "tags": [],
+    "key": "o3"
+   }
+  ],
+  "default": "o1"
+ },
+ {
+  "key": "policy",
+  "kind": "policy",
+  "subject": "Fill an empty policy slot",
+  "options": [
+   {
+    "label": "Charismatic Leader: +2 culture on the Palace.",
+    "action": {
+     "type": "set_policy",
+     "name": "TRADITION_CHARISMATIC_LEADER",
+     "args": {
+      "TraditionType": 87,
+      "Action": -1326475004
+     }
+    },
+    "tags": [],
+    "key": "o1"
+   },
+   {
+    "label": "Tool Making: +1 production and science on the Palace.",
+    "action": {
+     "type": "set_policy",
+     "name": "TRADITION_TOOL_MAKING",
+     "args": {
+      "TraditionType": 105,
+      "Action": -1326475004
+     }
+    },
+    "tags": [],
+    "key": "o2"
+   }
+  ],
+  "default": "o1"
+ }
+]

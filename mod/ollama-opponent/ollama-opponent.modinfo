@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Mod id="ollama-opponent" version="1" xmlns="ModInfo">
+	<Properties>
+		<Name>LOC_OLLAMA_MOD_NAME</Name>
+		<Description>LOC_OLLAMA_MOD_DESCRIPTION</Description>
+		<Authors>ollama-civ7 contributors</Authors>
+		<!-- Menu-only: no gameplay data changes, so saves load with or without it. -->
+		<AffectsSavedGames>0</AffectsSavedGames>
+	</Properties>
+	<ActionCriteria>
+		<Criteria id="always">
+			<AlwaysMet/>
+		</Criteria>
+	</ActionCriteria>
+	<ActionGroups>
+		<ActionGroup id="ollama-lobby" scope="shell" criteria="always">
+			<Actions>
+				<UpdateText>
+					<Item>text/en_us/ModText.xml</Item>
+				</UpdateText>
+				<UIScripts>
+					<Item>ui/lobby.js</Item>
+				</UIScripts>
+			</Actions>
+		</ActionGroup>
+	</ActionGroups>
+	<LocalizedText>
+		<File>text/en_us/ModText.xml</File>
+	</LocalizedText>
+</Mod>

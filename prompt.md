@@ -1,7 +1,14 @@
 # Build Prompt: Civ 7 Ollama Opponent
 
 You are building a Civilization VII mod + external bridge that lets a local
-Ollama model play as an opponent. Read `spec.md` and `plan.md` in full first and
+Ollama model play as an opponent.
+
+> **Revised after Phase 0 (2026-12-22, owner decision):** hotseat closes
+> FireTuner, so wherever this prompt says FireTuner / TCP 4318 /
+> `EnableTuner 1`, the channel is the Cohtml UI debugger on TCP 9444 (on by
+> default). `spec.md` and `DECISIONS.md` take precedence.
+
+Read `spec.md` and `plan.md` in full first and
 follow them. Do not improvise around their decisions; if a decision proves wrong
 in a Phase 0 spike, stop, record the evidence, and revise the spec before
 continuing. Research precedents before writing game-facing code:
