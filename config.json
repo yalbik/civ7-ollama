@@ -1,7 +1,7 @@
 {
   "ollama": {
     "base_url": "http://127.0.0.1:11434",
-    "model": "muse-glimmer-1.5:latest",
+    "model": "qwen4:35b-a3b",
     "num_ctx": 262144,
     "think": "xhigh",
     "keep_alive": "30m",
