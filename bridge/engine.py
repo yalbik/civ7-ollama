@@ -39,6 +39,7 @@ class Game(Protocol):
     def execute(self, seat: int, action: dict[str, Any]) -> dict[str, Any]: ...
     def verify(self, seat: int, action: dict[str, Any], before: str | None) -> bool | None: ...
     def unstick(self, seat: int) -> list[str]: ...
+    def force_clear_units(self, seat: int) -> list[str]: ...
     def end_turn(self, seat: int) -> dict[str, Any]: ...
 
 
@@ -82,6 +83,7 @@ class SeatController:
         self._ensure_strategy(snapshot, facts)
 
         done: list[str] = []
+        self._solved = set()
         for round_number in range(MAX_ROUNDS):
             decisions = self.game.decisions(self.seat)
             if round_number:
@@ -90,6 +92,9 @@ class SeatController:
                 decisions = [d for d in decisions if d["kind"] not in ONCE_PER_TURN]
                 if blocking not in UNIT_BLOCKERS:
                     decisions = [d for d in decisions if d["kind"] != "unit"]
+                # A decision that was solved in an earlier round is not re-asked:
+                # re-prompting it is what turned one bad round into a loop.
+                decisions = [d for d in decisions if d["key"] not in self._solved]
             decisions.sort(key=lambda d: DECISION_ORDER.index(d["kind"]) if d["kind"] in DECISION_ORDER else 99)
             if decisions:
                 snapshot = sanitize(self.game.snapshot(self.seat)) if round_number else snapshot
@@ -98,6 +103,7 @@ class SeatController:
                 choices = self._choose(snapshot, facts, decisions)
                 self.game.set_cover("Ollama is acting...")
                 done += self._apply(snapshot, decisions, choices)
+                self._solved.update(choices)
                 if self.game.status().get("inGame") is False:
                     # Choosing the next civilization can start loading the new age at once.
                     self._record_turn(snapshot["turn"], done)
@@ -114,8 +120,20 @@ class SeatController:
                 return True
             for note in self.game.unstick(self.seat):
                 self.log.did(note)
+            if round_number >= MAX_ROUNDS - 1:
+                # Last resort: hold every unit and end the turn. The loop must
+                # not outlive this turn; a human can see the log and intervene.
+                for note in self.game.force_clear_units(self.seat):
+                    self.log.did(note)
+                result = self.game.end_turn(self.seat)
+                if result.get("ok") and self._turn_completed(snapshot["turn"]):
+                    self._record_turn(snapshot["turn"], done)
+                    self.log.did("ended the turn (force-cleared)")
+                    return True
             self.sleep(self.settle_seconds)
-        self.log.warning(f"the turn is still blocked by {self.game.status().get('blocking')}; will try again")
+        self.log.warning(f"the turn is still blocked by {self.game.status().get('blocking')}; "
+                         "leaving the turn for the next poll instead of looping")
+        self._turn = None
         return False
 
     def _record_turn(self, turn: int, done: list[str]) -> None:
@@ -218,6 +236,7 @@ class SeatController:
         previous = self.strategy
         if previous and not review_due(previous, snapshot, self.config.game.strategy_review_turns,
                                        self.divergences):
+            self._note_research(previous, snapshot)
             if restored or len(snapshot["cities"]) > previous.city_count:
                 previous.city_count = len(snapshot["cities"])
                 save_strategy(self.state_file, previous)
@@ -236,10 +255,26 @@ class SeatController:
             self.log.line(f"Plan changed from {previous.primary} because {trigger or 'there was no usable plan'}")
         self.log.said(self.strategy.rationale)
 
+    def _note_research(self, strategy: Strategy, snapshot: dict[str, Any]) -> None:
+        """Record what finished since the last review so queues stop re-queuing it."""
+        if strategy.age != snapshot.get("age"):
+            return
+        for kind in ("tech", "civic"):
+            current = snapshot.get("research", {}).get(kind)
+            if not current:
+                continue
+            base = current.replace(" (mastery)", "").strip()
+            if base and base not in strategy.done_research:
+                strategy.done_research.append(base)
+                strategy.done_research = strategy.done_research[-24:]
+                save_strategy(self.state_file, strategy)
+
     def _strategist(self, snapshot: dict[str, Any], facts: dict[str, Any], previous: Strategy | None,
                     trigger: str | None) -> Strategy:
         stamp = {"age": snapshot.get("age", ""), "civ": snapshot.get("me", {}).get("civType", ""),
                  "reviewed_turn": snapshot["turn"], "city_count": len(snapshot["cities"])}
+        if previous is not None:
+            stamp["done_research"] = previous.done_research
         violations: list[str] = []
         for _attempt in range(2):
             if not self._can_call():
@@ -258,6 +293,10 @@ class SeatController:
                 proposal.primary, proposal.legacy_path = previous.primary, previous.legacy_path
                 if proposal.fallback == proposal.primary:
                     proposal.fallback = previous.fallback
+            # A review may refine the campaign, but it must not silently drop
+            # research the bridge has already seen finish.
+            if previous is not None:
+                proposal.done_research = sorted(set(proposal.done_research) | set(previous.done_research))
             violations = check_strategy(proposal, snapshot)
             if not violations:
                 return proposal

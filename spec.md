@@ -245,6 +245,21 @@ age-transition plan, and commitments (e.g. "finish Granary before any district")
   and persists it with the strategy state, so tasks survive restarts and are
   replaced wholesale at each review. A settlement task must name a tile, a
   river, or the terrain and yields behind it.
+- **Campaign plan:** the strategist also writes `campaign_plan` (the rest of
+  this age and into the next), `settlement_targets` (named sites, each with a
+  tile and a reason, that a founder must march to and found on), and the
+  bridge tracks `done_research` (tech and civics already seen in progress) so
+  queues stop re-queuing finished items under mastery labels. All three are
+  rendered into every tactical prompt, so the medium- and long-term plan is
+  present on every turn, not only on review turns. A review may refine the
+  campaign plan but must not drop research the bridge has already recorded.
+- **Settlement urgency:** expansion is not a phase that expires. While the
+  settlement cap is open, the phase stays Expansion (or the expansion guide
+  is injected) until there is a founder on the field; a founder is never
+  dropped from decisions by the unit cap or the readiness filter, and the
+  coherence layer forces a settler when there is room and no founder, and
+  forbids holding a founder idle. Towns with an empty queue get production
+  decisions like cities.
 
 ### 4.3 Phase prompts
 
@@ -367,8 +382,13 @@ skipping is a v1.1 optimization behind a config flag.
 
 ### 5.3 Termination guarantee
 
-Per-turn hard caps: ≤3 model calls, ≤60 bridge actions, 10-minute wall clock.
-Exceeding a cap forces heuristic unstick + legal end-turn, and logs a warning.
+Per-turn hard caps: ≤3 model calls, ≤60 bridge actions, 10-minute wall clock,
+≤8 rounds. Exceeding a cap forces heuristic unstick + legal end-turn, and logs
+a warning. A decision already solved in an earlier round is not re-asked, so a
+round that clears nothing cannot loop on the same prompts. On the last round
+the bridge force-clears every unordered unit (cancel + skip, never an attack or
+a move into combat) and ends the turn; if that still fails, it backs off for a
+minute before trying again rather than re-entering the same turn every poll.
 The game must never stall because the model is slow or wrong.
 
 ## 6. Configuration

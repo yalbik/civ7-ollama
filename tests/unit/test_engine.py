@@ -61,6 +61,11 @@ class FakeGame:
         self.blocking = "NONE"
         return ["held a unit in place"]
 
+    def force_clear_units(self, seat: int) -> list[str]:
+        self.calls.append("force_clear_units")
+        self.blocking = "NONE"
+        return ["held a unit in place"]
+
     def end_turn(self, seat: int) -> dict[str, Any]:
         if self.blocking != "NONE":
             return {"ok": False, "reason": self.blocking}
@@ -160,6 +165,31 @@ def test_plan_from_the_previous_age_survives_the_turn_counter_reset(tmp_path: Pa
     path = tmp_path / "plan.json"
     save_strategy(path, Strategy("science", "culture", "science", "defensive", age="AGE_ANTIQUITY", reviewed_turn=80))
     assert load_strategy(path, {"turn": 2, "age": "AGE_EXPLORATION", "me": {}})
+
+
+def test_a_turn_that_never_clears_ends_via_force_clear_and_does_not_loop(controller: Any) -> None:
+    seat, game = controller(Scripted())
+    game.blocking = "UNITS"
+    # The fake's execute() normally clears the blocker; keep it stuck here.
+    game.execute = lambda seat, action: {"ok": True, "before": None}  # noqa: E731
+    game.unstick = lambda seat: ["held a unit in place"]  # noqa: E731 -- blocker survives unstick
+
+    def force_clear(seat: int) -> list[str]:
+        game.calls.append("force_clear_units")
+        game.blocking = "NONE"
+        return ["held a unit in place"]
+
+    game.force_clear_units = force_clear  # type: ignore[method-assign]
+    assert seat.play_turn()
+    assert game.ended == 1
+    assert "force_clear_units" in game.calls
+    assert "force-cleared" in seat.log.path.read_text(encoding="utf-8")
+
+
+def test_solved_decisions_are_not_re_asked(controller: Any) -> None:
+    seat, game = controller(Scripted())
+    seat.play_turn()
+    assert seat._solved  # first round solved every decision it was asked about
 
 
 def test_saved_plan_is_restored_after_restart(controller: Any) -> None:

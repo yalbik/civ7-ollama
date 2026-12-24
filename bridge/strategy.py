@@ -52,6 +52,22 @@ def _coerce_tasks(raw: Any) -> list[Task]:
     return tasks
 
 
+def _coerce_targets(raw: Any) -> list[dict[str, str]]:
+    """Keep well-formed settlement targets (tile + reason); drop the rest."""
+    targets: list[dict[str, str]] = []
+    if not isinstance(raw, list):
+        return targets
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        tile, reason = entry.get("tile"), entry.get("reason")
+        if isinstance(tile, str) and isinstance(reason, str) and tile.strip() and len(reason.strip()) >= 8:
+            targets.append({"tile": tile.strip(), "reason": reason.strip()})
+        if len(targets) >= 4:
+            break
+    return targets
+
+
 @dataclass
 class Strategy:
     primary: str
@@ -62,6 +78,9 @@ class Strategy:
     tech_priorities: list[str] = field(default_factory=list)
     civic_priorities: list[str] = field(default_factory=list)
     next_tasks: list[Task] = field(default_factory=list)
+    campaign_plan: str = ""
+    settlement_targets: list[dict[str, str]] = field(default_factory=list)
+    done_research: list[str] = field(default_factory=list)
     scores: dict[str, int] = field(default_factory=dict)
     rationale: str = ""
     engine_evidence: str = ""
@@ -80,6 +99,9 @@ class Strategy:
         if isinstance(kwargs.get("next_tasks"), list) and kwargs["next_tasks"] \
                 and not all(isinstance(t, Task) for t in kwargs["next_tasks"]):
             kwargs["next_tasks"] = _coerce_tasks(kwargs["next_tasks"])
+        kwargs["settlement_targets"] = _coerce_targets(kwargs.get("settlement_targets"))
+        kwargs["done_research"] = [str(item) for item in kwargs.get("done_research") or []
+                                   if isinstance(item, str) and item.strip()][:24]
         strategy = cls(**kwargs)
         if strategy.primary not in CONDITIONS or strategy.fallback not in CONDITIONS:
             raise ValueError("strategy names an unknown victory condition")
@@ -121,11 +143,14 @@ def save_strategy(path: Path, strategy: Strategy) -> None:
     os.replace(temporary, path)
 
 
+HISTORY_KEEP = 24
+
+
 def save_history(path: Path, history: list[str]) -> None:
     """Persist bridge-authored turn summaries so a restart keeps the Recent turns view."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps({"history": history[-12:]}, indent=1), encoding="utf-8")
+    temporary.write_text(json.dumps({"history": history[-HISTORY_KEEP:]}, indent=1), encoding="utf-8")
     os.replace(temporary, path)
 
 
@@ -134,7 +159,8 @@ def load_history(path: Path) -> list[str]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [item for item in data.get("history", []) if isinstance(item, str)][:12] if isinstance(data, dict) else []
+    return [item for item in data.get("history", []) if isinstance(item, str)][:HISTORY_KEEP] \
+        if isinstance(data, dict) else []
 
 
 def divergence_repeated(divergences: list[str], repeats: int = 3) -> str | None:

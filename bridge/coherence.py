@@ -56,6 +56,11 @@ def _named(label: str, wanted: list[str]) -> bool:
 TERRAIN_RANK = ("NAVIGABLE_RIVER", "COAST", "FLAT", "HILL", "RAINFOREST", "FOREST", "JUNGLE", "DESERT", "TUNDRA", "SNOW")
 
 
+def _is_founder(decision: dict[str, Any]) -> bool:
+    subject = decision.get("subject", "").upper()
+    return "SETTLER" in subject or "FOUNDER" in subject
+
+
 def _is_specialist(label: str) -> bool:
     lowered = label.lower()
     return "add a specialist" in lowered or "specialist" in lowered
@@ -94,6 +99,9 @@ def check_choices(
                 problems[key] = "Do not build a wonder the plan does not call for."
             elif "settler" in tags and room is not None and room <= 0:
                 problems[key] = "You are at the settlement cap; do not train another settler."
+            elif room is not None and room > 0 and not facts.get("founders") and "settler" not in tags \
+                    and any("settler" in o.get("tags", []) for o in options.values()):
+                problems[key] = "There is settlement room open and no settler in the field; train a settler now."
             elif any(name in decision["subject"] for name in threatened) and not facts.get("military_units") \
                     and "military" not in tags and any("military" in o.get("tags", []) for o in options.values()):
                 problems[key] = "Enemies are near this city and you have no defender; train one."
@@ -112,6 +120,9 @@ def check_choices(
             elif "found" in tags and room is not None and room > 0 \
                     and any("march" in o.get("tags", []) for o in options.values()):
                 problems[key] = "A settler march is offered; march toward the recommended site instead of founding here."
+            elif _is_founder(decision) and "move" not in tags and "march" not in tags and "found" not in tags \
+                    and any("move" in o.get("tags", []) or "march" in o.get("tags", []) for o in options.values()):
+                problems[key] = "A settler must move toward a site or found; do not hold it idle."
         elif kind == "war" and "war" in tags:
             if strategy.war_stance == "defensive":
                 problems[key] = "Your plan's war stance is defensive; do not declare war."

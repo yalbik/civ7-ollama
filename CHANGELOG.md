@@ -2,6 +2,14 @@
 
 ## Unreleased (version 1)
 
+- Turn-loop safety: decisions solved in an earlier round are not re-asked; on the last round the bridge
+  force-clears every unordered unit and ends the turn, and `endTurn` itself force-clears unit blockers
+  before sending the turn. A turn that still cannot complete backs off for a minute instead of being
+  re-entered every poll. Founders are never dropped from decisions by the unit cap or readiness filter.
+- Aggressive expansion: idle towns now get production decisions, a founder must move or found, and open
+  settlement room with no founder forces a settler. Expansion stays the priority while the cap is open.
+- Campaign planning: the strategist writes a campaign plan and named settlement targets, and the bridge
+  tracks finished research, so the medium- and long-term plan is present in every tactical prompt.
 - Rolling task chain: the strategist hands down `next_tasks` for the next few turns; the tactical model
   reports completed and blocked tasks, which the bridge applies and persists with the plan. Divergences
   are shown back on the next turn, and the same divergence three turns in a row forces an early plan review.

@@ -82,6 +82,22 @@ def test_founding_requires_recommended_or_a_march_and_room() -> None:
     assert "cap" in check_choices([founding], {"d": "o1"}, PLAN, {"settlement_room": 0})["d"]
 
 
+def test_open_room_and_no_founder_forces_a_settler() -> None:
+    build = decision("production", "Pārsa has nothing to build",
+                     ("Train Warrior (military)", ["military"]), ("Train Settler (settler)", ["settler"]))
+    assert "settler" in check_choices([build], {"d": "o1"}, PLAN, {"settlement_room": 3, "founders": 0})["d"]
+    assert check_choices([build], {"d": "o2"}, PLAN, {"settlement_room": 3, "founders": 0}) == {}
+    assert check_choices([build], {"d": "o1"}, PLAN, {"settlement_room": 3, "founders": 1}) == {}
+
+
+def test_a_founder_must_move_or_found() -> None:
+    settler = decision("unit", "SETTLER at (68,24), 2 moves",
+                       ("Do nothing this turn", ["skip"]),
+                       ("Move to (69,24) FLAT; 3 unexplored tiles nearby", ["move"]))
+    assert "must move" in check_choices([settler], {"d": "o1"}, PLAN, {})["d"]
+    assert check_choices([settler], {"d": "o2"}, PLAN, {}) == {}
+
+
 def test_town_focus_stays_on_growing() -> None:
     focus = decision("town_focus", "Choose a focus for the town of Pārsa",
                      ("Keep growing", ["growth"]), ("Build a district", ["project"]))

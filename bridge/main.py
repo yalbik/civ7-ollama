@@ -125,6 +125,11 @@ class Bridge:
         self._say(f"Turn {status['turn']}: playing.")
         if self.controller.play_turn():
             self.turns_played += 1
+        else:
+            # A turn that could not be completed must not be re-entered every
+            # poll: the bridge backs off, and the log explains why.
+            console.warning("Turn %s was not completed; waiting before trying again.", status["turn"])
+            time.sleep(max(30.0, self.config.bridge.poll_seconds * 60))
 
     def run(self, max_turns: int | None = None) -> None:
         while max_turns is None or self.turns_played < max_turns:

@@ -66,6 +66,26 @@ def test_task_chain_and_expansion_guide_reach_the_tactical_prompt(snapshot: dict
     assert "completed_tasks" in schema["required"] and "blocked_tasks" in schema["required"]
 
 
+def test_campaign_plan_targets_and_done_research_reach_the_tactical_prompt(snapshot: dict[str, Any],
+                                                                            decisions: list[dict[str, Any]]) -> None:
+    plan = Strategy(primary="military", fallback="economic", legacy_path="military", war_stance="opportunistic",
+                    campaign_plan="Settle the silk and marble corridor, then push the military legacy.",
+                    settlement_targets=[{"tile": "(73,30)", "reason": "SILK and rice, well spread from the capital"}],
+                    done_research=["Animal Husbandry", "Bronze Working"])
+    clean = sanitize(snapshot)
+    text, _ = prompts.tactical_prompt(clean, derived(clean), plan, decisions, [], [], 262144)
+    assert "Campaign plan" in text and "SILK and rice" in text and "(73,30)" in text
+    assert "Already researched" in text and "Animal Husbandry" in text
+    assert "SETTLEMENT ROOM OPEN" in text
+
+
+def test_strategist_schema_requires_campaign_and_targets(snapshot: dict[str, Any]) -> None:
+    clean = sanitize(snapshot)
+    _, schema = prompts.strategist_prompt(clean, derived(clean), None, None, [])
+    assert "campaign_plan" in schema["required"] and "settlement_targets" in schema["required"]
+    assert schema["properties"]["settlement_targets"]["items"]["required"] == ["tile", "reason"]
+
+
 def test_recent_divergences_are_shown_back_to_the_model(snapshot: dict[str, Any],
                                                         decisions: list[dict[str, Any]]) -> None:
     clean = sanitize(snapshot)

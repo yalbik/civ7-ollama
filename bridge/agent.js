@@ -429,7 +429,12 @@
     const activity = safe(() => u.activityType);
     if (activity !== UnitActivityTypes.AWAKE && activity !== UnitActivityTypes.NONE) return false;
     const queued = safe(() => Units.getQueuedOperationDestination(u.id));
-    return !(queued && queued.x >= 0);
+    // A queued move that the unit can still reach this turn is already an
+    // order; one it cannot reach is stale, so give the unit a decision.
+    return !(queued && queued.x >= 0 && safe(() => Units.getReachableMovement(u.id), []).some((i) => {
+      const l = typeof i === 'number' ? GameplayMap.getLocationFromIndex(i) : i;
+      return l && l.x === queued.x && l.y === queued.y;
+    }));
   };
 
   const moveArgs = (x, y) => ({ X: x, Y: y, Modifiers: UnitOperationMoveModifiers.ATTACK + UnitOperationMoveModifiers.MOVE_IGNORE_UNEXPLORED_DESTINATION });
@@ -1116,9 +1121,18 @@
       if (safe(() => u.Experience.canPromote, false)) {
         decision(list, `promote_${u.id.id}`, 'promotion', `${name} at (${u.location.x},${u.location.y}) earned a promotion`, promotionOptions(u));
       }
-      // Fortified or sleeping units get orders again once there is a war or a threat nearby.
-      if (!readyUnit(u) && !(military(d) && (atWar || threatened(u)) && safe(() => u.Movement.movementMovesRemaining, 0) > 0)) continue;
-      if (unitDecisions >= MAX_UNIT_DECISIONS) continue;
+      // A founder is never dropped: if it is the only unit that can settle,
+      // end-turn needs its order and expansion depends on it.
+      if (!readyUnit(u) && !(military(d) && (atWar || threatened(u)) && safe(() => u.Movement.movementMovesRemaining, 0) > 0)) {
+        if (d.FoundCity && safe(() => u.Movement.movementMovesRemaining, 0) > 0) {
+          const options = unitOptions(p, u, targets, missions);
+          if (options.length) {
+            decision(list, `unit_${u.id.id}`, 'unit', `${name} at (${u.location.x},${u.location.y}), ${safe(() => u.Movement.movementMovesRemaining)} moves`, options, unitDefault(d));
+          }
+        }
+        continue;
+      }
+      if (unitDecisions >= MAX_UNIT_DECISIONS && !d.FoundCity) continue;
       unitDecisions++;
       decision(list, `unit_${u.id.id}`, 'unit', `${name} at (${u.location.x},${u.location.y}), ${safe(() => u.Movement.movementMovesRemaining)} moves`, unitOptions(p, u, targets, missions), unitDefault(d));
     }
@@ -1137,10 +1151,15 @@
         const places = populationOptions(pid, c);
         decision(list, `grow_${c.id.id}`, 'population', `${cityName} grew and must place population`, places.concat(c.isTown ? [] : specialistOptions(p, c)), (o) => o.tags.includes('resource') || o.label.startsWith('Grow onto'));
       }
-      if (!c.isTown && (safe(() => c.BuildQueue.getQueue().length, 0) === 0)) {
-        const wanted = atWar ? 'military' : units.some((u) => String((info('Units', u.type) || {}).UnitType).includes('SCOUT')) ? 'building' : 'scout';
-        decision(list, `build_${c.id.id}`, 'production', `${cityName} (population ${c.population}) has nothing to build`, productionOptions(p, c),
-          (o) => o.tags.includes(wanted));
+      if (safe(() => c.BuildQueue.getQueue().length, 0) === 0) {
+        const options = productionOptions(p, c);
+        if (options.length) {
+          const wanted = c.isTown ? 'building'
+            : atWar ? 'military'
+            : units.some((u) => String((info('Units', u.type) || {}).UnitType).includes('SCOUT')) ? 'building' : 'scout';
+          decision(list, `build_${c.id.id}`, 'production', `${cityName} (population ${c.population}) has nothing to build`, options,
+            (o) => o.tags.includes(wanted));
+        }
       }
       if (c.isTown && notes.some((n) => n.type === 'NOTIFICATION_CHOOSE_TOWN_PROJECT' && same(n.raw.Target, c.id))) {
         const r = safe(() => Game.CityCommands.canStart(c.id, CityCommandTypes.CHANGE_GROWTH_MODE, { Type: GrowthTypes.PROJECT }, false));
@@ -1373,6 +1392,35 @@
     });
   }, 500);
 
+  // Give every unit that is still blocking the turn a safe order. Used when
+  // end-turn is refused, so a unit that is not ready for the model cannot hold
+  // the turn forever. Never attacks or moves into combat. A unit with a queued
+  // move it can still reach this turn is left alone: that move is already an
+  // order. Every other unit with moves left is cancelled and skipped.
+  A.forceClearUnits = (pid) => {
+    const p = Players.get(pid);
+    if (!p) return [];
+    const log = [];
+    for (const u of p.Units.getUnits()) {
+      if (safe(() => u.Movement.movementMovesRemaining, 0) <= 0) continue;
+      const queued = safe(() => Units.getQueuedOperationDestination(u.id), null);
+      if (queued && queued.x >= 0 && safe(() => Units.getReachableMovement(u.id), []).some((i) => {
+        const l = typeof i === 'number' ? GameplayMap.getLocationFromIndex(i) : i;
+        return l && l.x === queued.x && l.y === queued.y;
+      })) {
+        continue;
+      }
+      if (safe(() => Game.UnitCommands.canStart(u.id, 'UNITCOMMAND_CANCEL', {}, false).Success, false)) {
+        safe(() => Game.UnitCommands.sendRequest(u.id, 'UNITCOMMAND_CANCEL', {}));
+      }
+      if (safe(() => Game.UnitOperations.canStart(u.id, 'UNITOPERATION_SKIP_TURN', INV, false).Success, false)) {
+        Game.UnitOperations.sendRequest(u.id, 'UNITOPERATION_SKIP_TURN', INV);
+        log.push('held a unit in place');
+      }
+    }
+    return log;
+  };
+
   // Clear blockers that no decision covers. Never attacks, declares war or concedes anything.
   A.unstick = (pid) => {
     requireSeat(pid);
@@ -1390,6 +1438,14 @@
       log.push('closed a diplomacy message');
     }
     const blocking = A.blocking(pid);
+    if (blocking === 'UNITS' || blocking === 'UNIT_NEEDS_ORDERS' || blocking === 'STACKED_UNITS') {
+      // Never hand end-turn to a game that still has an unordered unit, and
+      // never let the model see a decision list that hides one.
+      if (A.forceClearUnits(pid).length) {
+        if (A.blocking(pid) === 'NONE') return true;
+        return { ok: false, reason: A.blocking(pid) };
+      }
+    }
     if (blocking === 'CHOOSE_CIVILIZATION') {
       const option = ageCivOptions(pid)[0];
       if (option && A.execute(pid, option.action).ok) log.push('chose ' + option.action.name + ' for the next age');
@@ -1402,14 +1458,7 @@
       safe(() => Game.PlayerOperations.sendRequest(pid, PlayerOperationTypes.CONSIDER_ASSIGN_TRADITIONS, {}));
       log.push(option ? 'filled a policy slot' : 'kept current policies');
     } else if (blocking === 'UNITS' || blocking === 'UNIT_NEEDS_ORDERS' || blocking === 'STACKED_UNITS') {
-      for (const u of p.Units.getUnits()) {
-        if (safe(() => u.Movement.movementMovesRemaining, 0) <= 0) continue;
-        safe(() => Game.UnitCommands.sendRequest(u.id, 'UNITCOMMAND_CANCEL', {}));
-        if (safe(() => Game.UnitOperations.canStart(u.id, 'UNITOPERATION_SKIP_TURN', INV, false).Success, false)) {
-          Game.UnitOperations.sendRequest(u.id, 'UNITOPERATION_SKIP_TURN', INV);
-          log.push('held a unit in place');
-        }
-      }
+      log.push(...A.forceClearUnits(pid));
       if (blocking === 'STACKED_UNITS') {
         for (const u of p.Units.getUnits()) {
           if (unitsAt(u.location).length < 2) continue;
@@ -1419,6 +1468,19 @@
             Game.UnitOperations.sendRequest(u.id, UnitOperationTypes.MOVE_TO, moveArgs(to.x, to.y));
             log.push('separated stacked units');
             break;
+          }
+        }
+      }
+      // If the blocker survived the pass, escalate: a fresh order on every
+      // unit with moves left, regardless of activity. This is the last resort
+      // before the bridge gives up on the turn, so it must be unconditional.
+      if (A.blocking(pid) === blocking) {
+        for (const u of p.Units.getUnits()) {
+          if (safe(() => u.Movement.movementMovesRemaining, 0) <= 0) continue;
+          safe(() => Game.UnitCommands.sendRequest(u.id, 'UNITCOMMAND_CANCEL', {}));
+          if (safe(() => Game.UnitOperations.canStart(u.id, 'UNITOPERATION_SKIP_TURN', INV, false).Success, false)) {
+            Game.UnitOperations.sendRequest(u.id, 'UNITOPERATION_SKIP_TURN', INV);
+            log.push('held a unit in place');
           }
         }
       }
@@ -1444,7 +1506,13 @@
   A.endTurn = (pid) => {
     requireSeat(pid);
     const blocking = A.blocking(pid);
-    if (blocking !== 'NONE') return { ok: false, reason: blocking };
+    if (blocking === 'UNITS' || blocking === 'UNIT_NEEDS_ORDERS' || blocking === 'STACKED_UNITS') {
+      // Last line of defence: never let end-turn be refused for an unordered
+      // unit. Give every such unit a safe order, then retry.
+      A.forceClearUnits(pid);
+      if (A.blocking(pid) !== 'NONE') return { ok: false, reason: A.blocking(pid) };
+    }
+    if (A.blocking(pid) !== 'NONE') return { ok: false, reason: A.blocking(pid) };
     safe(() => UI.Player.deselectAllUnits());
     GameContext.sendTurnComplete();
     return { ok: true };

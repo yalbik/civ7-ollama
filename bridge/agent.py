@@ -60,5 +60,8 @@ class GameAgent:
     def unstick(self, seat: int) -> list[str]:
         return self._invoke("unstick", seat, mutates=True)
 
+    def force_clear_units(self, seat: int) -> list[str]:
+        return self._invoke("forceClearUnits", seat, mutates=True)
+
     def end_turn(self, seat: int) -> dict[str, Any]:
         return self._invoke("endTurn", seat, mutates=True)

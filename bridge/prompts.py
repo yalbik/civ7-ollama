@@ -52,9 +52,21 @@ in engine_evidence. Priorities are technology and civic names from the available
 
 Then write next_tasks: a short rolling list (at most 6) of checkable steps for the next few turns, in order.
 Each task needs a short id (t1, t2, ...), a concrete action naming a city or unit and what to do with it, and a
-due_turn when the turn is known. Include a settlement task only if it names a tile, a river, or the terrain and
-yields you are counting on. Keep a task only while it still fits the state; drop tasks that are already done.
-On a review, replace next_tasks wholesale with the new few-turn list."""
+due_turn when the turn is known. Keep a task only while it still fits the state; drop tasks that are already done.
+On a review, replace next_tasks wholesale with the new few-turn list.
+
+Then write campaign_plan: a few sentences for the rest of this age and into the next. Name the settlement
+targets you are heading for (a tile, river, or resource), the tech and civic arcs that serve the primary,
+the legacy path you are pushing, and how you will handle the age transition. Write settlement_targets as a
+list of sites you are committing to, each with a tile, a river or resource, and why it beats the alternatives
+you saw. A settlement target is a commitment, not a suggestion: a tactical turn that has a settler and a
+recommended site near one of these targets must march to it, and must found on it when it arrives. Do not
+invent sites you have not seen. If you have no site yet, say so and make scouting toward the unrevealed
+territory a campaign step instead of pretending the site exists. An idle city is a failed task: every idle
+city gets a production task in next_tasks. If the settlement count is below the cap and there is no settler,
+a next task must train one, with a due turn, and a following task must march it. Never leave expansion to
+drift: if a founder is standing next to a recommended site, found it now, even if the site is not perfect.
+The game is not won by waiting for a perfect site; it is won by having settlements."""
 
 PHASES: dict[str, str] = {
     "Opening": "Priorities: found your first city, scout, first technology and civic.\n"
@@ -74,18 +86,25 @@ PHASES: dict[str, str] = {
 }
 
 EXPANSION_GUIDE = """Expansion and growth. Decide on terrain and yields, not on habit:
-- Settling: pick the recommended site, or a site whose menu factors show more resources, a river, a coast or
-  hills than the other options. Never settle on a tile adjacent to one of your settlements, never settle an
-  isolated flat tile when a river, coast, or hill site is offered, and never found while at the settlement cap.
-  Train a settler only when you can name the site you will found on; escort it and keep it safe.
+- Settling is urgent. If a founder is on a recommended site, found it now, even if the site is not perfect.
+  If a founder is not on a site yet, march toward the recommended site, or toward the campaign settlement
+  target. Never move a founder sideways, hold it idle, or "confirm yields" by waiting. If there is no founder
+  and the settlement count is below the cap, train one in your highest-production city this turn and escort
+  it with a military unit. Do not settle adjacent to your own settlements or while at the cap, and do not
+  settle an isolated flat tile when a river, coast or hill site is offered. Use the menu factors: more
+  resources, a river, a coast and hills beat an empty tile.
+- Scouting is expansion work, not a distraction. A scout must go toward the most unexplored tiles and toward
+  the campaign settlement targets, never back toward a settled area. Report unexplored territory as a task,
+  not as a reason to wait.
 - Growth: each growth option states its terrain, feature and the improvement it will build. Grow onto the tile
   with the best yield for the next few turns: prefer resources, navigable rivers and coasts, then flat tiles.
   Hills, forest, rainforest and jungle are worth building on only when the improvement beats the tile's base
   yield (for example a Mine on a hill, a Farm on a flat tile). Do not grow onto a tile that blocks a known
   resource when a better tile is offered.
-- Production: in an idle city build what the current task and the plan call for. Keep a production building
-  queue for the food and production the next growth wants; do not build a wonder the plan does not call for,
-  and do not train a settler past the cap.
+- Production: never leave a city idle. In an idle city build what the current task and the plan call for; if
+  nothing is named, train a settler when below the cap, otherwise a military unit, otherwise a production
+  building for the next growth. Do not build a wonder the plan does not call for, and do not train a settler
+  past the cap.
 - Town focus: keep a town growing while it is the only settlement that can grow; switch a town to a project
   only when growth is blocked or the plan calls for the project. Upgrade a town to a city when it has enough
   population to work its tiles well, not before."""
@@ -111,7 +130,7 @@ def classify_phase(snapshot: dict[str, Any], facts: dict[str, Any]) -> str:
     if snapshot.get("age") == "AGE_ANTIQUITY" and snapshot.get("turn", 0) <= 10:
         return "Opening"
     room = facts.get("settlement_room")
-    if progress < 50 and (facts.get("founders") or (room or 0) > 0):
+    if (room or 0) > 0 and (facts.get("founders") or progress < 50 or snapshot.get("turn", 0) <= 40):
         return "Expansion"
     return "Development"
 
@@ -137,7 +156,9 @@ def render_state(snapshot: dict[str, Any], facts: dict[str, Any], budget: int | 
         "Civilization traits: " + _join(me.get("civTraits", [])),
         "Economy: " + ", ".join(f"{k} {v}" for k, v in eco.items() if v is not None),
         f"Settlements {settlements.get('count')} of cap {settlements.get('cap')}; "
-        f"settlers {facts.get('founders')}; military units {facts.get('military_units')}.",
+        f"settlers {facts.get('founders')}; military units {facts.get('military_units')}."
+        + (f" SETTLEMENT ROOM OPEN: {facts.get('settlement_room')} more settlements allowed."
+           if facts.get("settlement_room") else ""),
         "Cities: " + _join([
             f"{c.get('name')} {'town' if c.get('town') else 'city'} at {c.get('at')} pop {c.get('population')}"
             f"{' building ' + str(c['queue'].get('item')) + ' (' + str(c['queue'].get('turns')) + ' turns)' if c.get('queue') else ' idle'}"
@@ -197,6 +218,14 @@ def _plan(strategy: Strategy) -> str:
         lines += [f"- {task.describe()}" for task in strategy.next_tasks]
         lines.append("Finish tasks in order. If a task is already done or no longer fits, report it as "
                      "completed_tasks; if it cannot be done this turn, report it as blocked_tasks with the reason.")
+    if strategy.campaign_plan:
+        lines.append("Campaign plan (rest of this age and into the next): " + strategy.campaign_plan)
+    if strategy.settlement_targets:
+        lines.append("Settlement targets (commitments, not suggestions):")
+        lines += [f"- {t['tile']}: {t['reason']}" for t in strategy.settlement_targets]
+        lines.append("When a founder is near one of these targets, march to it and found on arrival.")
+    if strategy.done_research:
+        lines.append("Already researched (do not re-queue these): " + _join(strategy.done_research))
     return "\n".join(lines)
 
 
@@ -215,6 +244,13 @@ def strategist_prompt(snapshot: dict[str, Any], facts: dict[str, Any], previous:
         if previous.next_tasks:
             parts.append("Previous next_tasks are shown above. Carry over only those still true; add or "
                          "replace with what the next few turns need.")
+        if previous.campaign_plan:
+            parts.append("The campaign plan above is still in force. Revise it only if the state proves it "
+                         "wrong; say what changed and why in campaign_plan, and keep the settlement targets "
+                         "that are still reachable.")
+        if previous.done_research:
+            parts.append("Already researched: " + _join(previous.done_research) +
+                         ". Do not propose those again; queue what comes after them.")
         parts.append(f"Review trigger: {trigger}." if trigger else
                      "Routine review: keep the primary victory; you may refine everything else.")
     if violations:
@@ -240,13 +276,17 @@ def strategist_prompt(snapshot: dict[str, Any], facts: dict[str, Any], previous:
                 "properties": {"id": {"type": "string"}, "text": {"type": "string"},
                                "due_turn": {"type": "integer"}},
                 "required": ["id", "text"]}},
+            "campaign_plan": text,
+            "settlement_targets": {"type": "array", "maxItems": 4, "items": {"type": "object",
+                "properties": {"tile": {"type": "string"}, "reason": {"type": "string"}},
+                "required": ["tile", "reason"]}},
             "rationale": text,
             "engine_evidence": text,
             "legacy_justification": text,
         },
         "required": ["scores", "primary", "fallback", "legacy_path", "war_stance", "opening_plan",
-                     "tech_priorities", "civic_priorities", "next_tasks", "rationale", "engine_evidence",
-                     "legacy_justification"],
+                     "tech_priorities", "civic_priorities", "next_tasks", "campaign_plan",
+                     "settlement_targets", "rationale", "engine_evidence", "legacy_justification"],
     }
     return _with_format(parts, schema), schema
 
@@ -285,7 +325,7 @@ def tactical_prompt(snapshot: dict[str, Any], facts: dict[str, Any], strategy: S
     phase = classify_phase(snapshot, facts)
     budget = max(4_000, (num_ctx - RESERVED_TOKENS) * CHARS_PER_TOKEN)
     head = [_plan(strategy), f"Phase: {phase}.\n{PHASES[phase]}"]
-    if phase in ("Expansion", "Opening", "Development"):
+    if phase in ("Expansion", "Opening", "Development") or facts.get("settlement_room", 0) > 0:
         head.append(EXPANSION_GUIDE)
     tail = [render_decisions(decisions)]
     if violations:
@@ -298,7 +338,7 @@ def tactical_prompt(snapshot: dict[str, Any], facts: dict[str, Any], strategy: S
         tail.append("You have already flagged these divergences on recent turns. Do not keep repeating a known "
                     "problem; work around it, or say so in divergence:\n- " + "\n- ".join(divergences[-3:]))
     used = sum(len(p) for p in head + tail)
-    recent = history[-8:]
+    recent = history[-16:]
     while recent and used + len("\n".join(recent)) > budget // 4:
         recent = recent[1:]
     if recent:

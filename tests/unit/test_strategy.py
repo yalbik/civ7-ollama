@@ -29,6 +29,21 @@ def test_from_dict_drops_malformed_tasks() -> None:
     assert strategy.next_tasks[1].due_turn is None
 
 
+def test_campaign_plan_targets_and_done_research_round_trip(tmp_path: Path) -> None:
+    path = tmp_path / "plan.json"
+    strategy = Strategy(primary="military", fallback="economic", legacy_path="military",
+                        war_stance="opportunistic", campaign_plan="Settle the silk corridor.",
+                        settlement_targets=[{"tile": "(73,30)", "reason": "SILK and rice, well spread"},
+                                            {"tile": "", "reason": "no"}],
+                        done_research=["Animal Husbandry"])
+    save_strategy(path, strategy)
+    loaded = load_strategy(path, {"turn": 5, "age": "AGE_ANTIQUITY", "me": {"civType": None}})
+    assert loaded is not None
+    assert loaded.campaign_plan == "Settle the silk corridor."
+    assert loaded.settlement_targets == [{"tile": "(73,30)", "reason": "SILK and rice, well spread"}]
+    assert loaded.done_research == ["Animal Husbandry"]
+
+
 def test_history_survives_a_restart(tmp_path: Path) -> None:
     path = tmp_path / "plan.history.json"
     save_history(path, ["T8: grew Pārsa onto (44,24)", "T9: moved a scout"])
