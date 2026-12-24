@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
+
+import pytest
 
 from bridge import prompts
 from bridge.snapshot import derived, sanitize
@@ -101,3 +104,41 @@ def test_recent_divergences_are_shown_back_to_the_model(snapshot: dict[str, Any]
     text, _ = prompts.tactical_prompt(clean, derived(clean), PLAN, decisions, [],
                                       [], 262144, divergences=["research drifted to Writing"])
     assert "already flagged these divergences" in text and "research drifted to Writing" in text
+
+
+def test_strategy_guide_is_loaded_from_disk_and_cached(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(prompts, "_GUIDE_CACHE", None)
+    guide = prompts.load_guide()
+    assert prompts.GUIDE_PATH.is_file()
+    assert "Triumphs" in guide and "Dominion" in guide and "1.5.1" in guide
+    assert "Legacy Paths" in guide  # explicitly marked as removed, not used as advice
+    assert prompts.load_guide() is guide  # cached, not re-read
+
+
+def test_strategy_guide_falls_back_when_file_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(prompts, "_GUIDE_CACHE", None)
+    monkeypatch.setattr(prompts, "GUIDE_PATH", Path("docs") / "does-not-exist.md")
+    assert prompts.load_guide() == prompts.GUIDE_FALLBACK
+    assert "Triumphs" in prompts.GUIDE_FALLBACK
+
+
+def test_system_prompt_always_carries_the_guide(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(prompts, "_GUIDE_CACHE", None)
+    system = prompts.system_prompt()
+    assert system.startswith(prompts.SYSTEM)
+    assert "Civilization VII — AI-Targeted Strategy Guide" in system
+    assert "Triumphs" in system and "Syncretism" in system
+
+
+def test_strategist_prompt_carries_the_guide(snapshot: dict[str, Any]) -> None:
+    clean = sanitize(snapshot)
+    text, _ = prompts.strategist_prompt(clean, derived(clean), None, None, [])
+    assert "Strategy guide (current 1.5.1 rules" in text
+    assert "Dominance" in text or "dominance" in text
+
+
+def test_prompt_hash_covers_the_guide(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(prompts, "_GUIDE_CACHE", "guide version A")
+    first = prompts.prompt_hash()
+    monkeypatch.setattr(prompts, "_GUIDE_CACHE", "guide version B")
+    assert prompts.prompt_hash() != first

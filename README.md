@@ -145,6 +145,7 @@ Edit `config.json` with Notepad, save, then start a new game:
 | Pantheon, religion, beliefs, missionaries | |
 | Choose its next civilization and dedications between ages, and finish the game | |
 | Keep a long-term plan across turns, ages and reloads, with a rolling list of next tasks handed from turn to turn | One Ollama opponent per game, no personalities yet |
+| Play from a detailed strategy guide written for Civ VII 1.5.1 — leader personalities, Triumphs, dominance victories, age playbooks and sub-strategy combinations ([docs/civ7-ai-strategy-guide.md](docs/civ7-ai-strategy-guide.md)) | The guide is advice only; live game data always wins over it |
 
 The helper window and the log say who won, and if the model's civilization is defeated. After loading a saved
 game, start the helper and keep playing.

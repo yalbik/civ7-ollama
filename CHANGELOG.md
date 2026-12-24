@@ -2,6 +2,11 @@
 
 ## Unreleased (version 1)
 
+- AI strategy guide: `docs/civ7-ai-strategy-guide.md`, researched for Civ VII 1.5.1 (Triumphs and
+  dominance victories replace the old Legacy Paths), covering every leader/persona, all six attribute
+  trees, Apex/Time-Tested civs and Syncretism, towns/cities, war, diplomacy, religion, and age
+  playbooks. It is loaded once and injected into the system prompt (and the strategist prompt) on
+  every call, with a short fallback if the file is missing; prompt version 1.4.
 - Hardening: a timed-out re-ask no longer crashes the bridge or discards the first attempt's choices;
   `unstick` always returns a list of notes, so the Python loop cannot iterate a boolean or dict; one bad
   poll no longer kills the bridge. Research only counts as done once it leaves progress, so switching

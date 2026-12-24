@@ -193,7 +193,7 @@ class SeatController:
         waiting = False
         while True:
             try:
-                reply = self.model.chat(prompts.SYSTEM, user, schema, temperature=temperature,
+                reply = self.model.chat(prompts.system_prompt(), user, schema, temperature=temperature,
                                         timeout=max(30.0, self._time_left()))
                 break
             except OllamaUnavailable as exc:

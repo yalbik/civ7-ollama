@@ -5,12 +5,45 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 from bridge.coherence import supported_victories
 from bridge.strategy import CONDITIONS, PATHS, WAR_STANCES, Strategy
 
-PROMPT_VERSION = "1.3"
+PROMPT_VERSION = "1.4"
+GUIDE_PATH = Path(__file__).resolve().parents[1] / "docs" / "civ7-ai-strategy-guide.md"
+GUIDE_FALLBACK = (
+    "Strategy guide unavailable: play from the live game data in this prompt. "
+    "Victories are dominance races (Military/Cultural/Economic need a multiple of the "
+    "second-place score held for 5 turns; Scientific needs 100 Innovation with an active "
+    "Launch Pad). Triumphs replace Legacy Paths; choose Dedications that serve the primary "
+    "victory. Build the leader's engine, expand to the cap, boost research first, and never "
+    "leave a city or unit idle."
+)
+
+
+_GUIDE_CACHE: str | None = None
+
+
+def load_guide() -> str:
+    """The Civ 7 AI strategy guide, loaded once and cached for every prompt."""
+    global _GUIDE_CACHE
+    if _GUIDE_CACHE is None:
+        try:
+            _GUIDE_CACHE = GUIDE_PATH.read_text(encoding="utf-8").strip()
+        except OSError:
+            _GUIDE_CACHE = GUIDE_FALLBACK
+    return _GUIDE_CACHE
+
+
+def strategy_guide() -> str:
+    return load_guide()
+
+
+def system_prompt() -> str:
+    """The constant system prompt, with the strategy guide always in context."""
+    return SYSTEM + "\n\n" + strategy_guide()
 RESERVED_TOKENS = 16_000
 CHARS_PER_TOKEN = 3
 # Ollama enforces the schema but does not show it to the model, so it is repeated in the prompt.
@@ -111,7 +144,8 @@ EXPANSION_GUIDE = """Expansion and growth. Decide on terrain and yields, not on 
 
 
 def prompt_hash() -> str:
-    text = "\n".join([SYSTEM, STRATEGIST_TASK, ANSWER_FORMAT, EXPANSION_GUIDE, *PHASES.values()])
+    text = "\n".join([SYSTEM, STRATEGIST_TASK, ANSWER_FORMAT, EXPANSION_GUIDE,
+                      strategy_guide(), *PHASES.values()])
     return hashlib.sha256(text.encode()).hexdigest()[:10]
 
 
@@ -234,6 +268,8 @@ def strategist_prompt(snapshot: dict[str, Any], facts: dict[str, Any], previous:
     tree = snapshot.get("tree", {})
     parts = [
         STRATEGIST_TASK,
+        "Strategy guide (current 1.5.1 rules; the live game data below wins over this guide):\n"
+        + strategy_guide(),
         render_rules(snapshot),
         render_state(snapshot, facts),
         game_data("Technologies this age: " + _join(tree.get("tech", []))
