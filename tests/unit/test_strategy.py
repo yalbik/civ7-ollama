@@ -3,13 +3,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from bridge.strategy import (Strategy, Task, divergence_repeated, load_history, load_strategy,
                              review_due, save_history, save_strategy)
 
 
 def test_task_chain_round_trips_and_keeps_ids(tmp_path: Path) -> None:
     path = tmp_path / "plan.json"
-    strategy = Strategy(primary="economic", fallback="military", legacy_path="economic",
+    strategy = Strategy(primary="economic", fallback="military", triumph_focus="economic",
                         war_stance="defensive",
                         next_tasks=[Task("t1", "Grow Gao onto the navigable-river tile", due_turn=12),
                                     Task("t2", "Train a settler in Gao", blocked=True)])
@@ -19,9 +21,21 @@ def test_task_chain_round_trips_and_keeps_ids(tmp_path: Path) -> None:
     assert "due turn 12" in loaded.next_tasks[0].describe() and "blocked" in loaded.next_tasks[1].describe()
 
 
+def test_from_dict_migrates_pre_1_4_0_saved_plans() -> None:
+    strategy = Strategy.from_dict({
+        "primary": "science", "fallback": "economic", "legacy_path": "science",
+        "war_stance": "defensive", "legacy_justification": "old wording",
+    })
+    assert strategy.triumph_focus == "science"
+    assert strategy.focus_justification == "old wording"
+    with pytest.raises(ValueError, match="Triumph focus"):
+        Strategy.from_dict({"primary": "science", "fallback": "economic",
+                            "triumph_focus": "legacy", "war_stance": "defensive"})
+
+
 def test_from_dict_drops_malformed_tasks() -> None:
     strategy = Strategy.from_dict({
-        "primary": "science", "fallback": "economic", "legacy_path": "science", "war_stance": "defensive",
+        "primary": "science", "fallback": "economic", "triumph_focus": "science", "war_stance": "defensive",
         "next_tasks": [{"id": "t1", "text": "Finish the library in Pārsa"}, "junk", {"text": "x"},
                        {"id": "t3", "text": "Research Writing before Sailing", "due_turn": "soon"}],
     })
@@ -31,7 +45,7 @@ def test_from_dict_drops_malformed_tasks() -> None:
 
 def test_campaign_plan_targets_and_done_research_round_trip(tmp_path: Path) -> None:
     path = tmp_path / "plan.json"
-    strategy = Strategy(primary="military", fallback="economic", legacy_path="military",
+    strategy = Strategy(primary="military", fallback="economic", triumph_focus="military",
                         war_stance="opportunistic", campaign_plan="Settle the silk corridor.",
                         settlement_targets=[{"tile": "(73,30)", "reason": "SILK and rice, well spread"},
                                             {"tile": "", "reason": "no"}],

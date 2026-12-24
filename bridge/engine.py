@@ -18,7 +18,7 @@ from bridge.snapshot import derived, sanitize
 from bridge.strategy import PATHS, Strategy, divergence_repeated, load_history, load_strategy, review_due, \
     review_trigger, save_history, save_strategy
 
-DECISION_ORDER = ("age_civ", "legacy", "first_meet", "diplomacy_response", "call_to_arms", "deal", "capture",
+DECISION_ORDER = ("age_civ", "dedication", "first_meet", "diplomacy_response", "call_to_arms", "deal", "capture",
                   "capital", "narrative", "war", "city_attack", "government", "policy", "celebration", "pantheon",
                   "religion", "belief", "syncretism", "tech", "civic", "attribute", "city_state", "resources",
                   "town_focus", "production", "population", "purchase", "promotion", "unit", "diplomacy")
@@ -301,7 +301,7 @@ class SeatController:
                 continue
             if previous and trigger is None and proposal.primary != previous.primary:
                 self.log.line(f"Kept the primary victory {previous.primary}: nothing justifies changing it")
-                proposal.primary, proposal.legacy_path = previous.primary, previous.legacy_path
+                proposal.primary, proposal.triumph_focus = previous.primary, previous.triumph_focus
                 if proposal.fallback == proposal.primary:
                     proposal.fallback = previous.fallback
             # A review may refine the campaign, but it must not silently drop
@@ -320,7 +320,7 @@ class SeatController:
         supported = supported_victories(snapshot) or list(PATHS)
         fallback = next(p for p in [*supported, *PATHS] if p != supported[0])
         self.log.warning("the model gave no usable plan; the bridge chose one from the civilization's traits")
-        return Strategy(primary=supported[0], fallback=fallback, legacy_path=supported[0], war_stance="defensive",
+        return Strategy(primary=supported[0], fallback=fallback, triumph_focus=supported[0], war_stance="defensive",
                         rationale="Chosen by the bridge from leader and civilization traits.", **stamp)
 
     # ----------------------------------------------------------------- tactics
@@ -412,9 +412,9 @@ def describe(decision: dict[str, Any], option: dict[str, Any]) -> str:
     name = option["label"].split(" (")[0].split(". ")[0].split(": ")[0].strip()
     if kind == "choose_age_civ":
         return f"lead {action['name']} in the next age"
-    if kind == "add_legacy":
+    if kind == "add_dedication":
         return f"take the dedication {action['name']}"
-    if kind == "finish_legacy":
+    if kind == "finish_dedications":
         return "begin the new age"
     if kind == "set_production":
         return f"{name} in {who.split(' has nothing')[0]}"

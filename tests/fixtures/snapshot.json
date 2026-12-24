@@ -56,7 +56,7 @@
     "id": 65536,
     "type": 1
    },
-   "name": "P\u0101rsa",
+   "name": "Pārsa",
    "town": false,
    "capital": true,
    "at": [
@@ -128,24 +128,6 @@
   "tech": "Animal Husbandry",
   "civic": null
  },
- "legacyScores": [
-  [
-   "LEGACY_PATH_ANTIQUITY_CULTURE",
-   0
-  ],
-  [
-   "LEGACY_PATH_ANTIQUITY_MILITARY",
-   0
-  ],
-  [
-   "LEGACY_PATH_ANTIQUITY_SCIENCE",
-   0
-  ],
-  [
-   "LEGACY_PATH_ANTIQUITY_ECONOMIC",
-   0
-  ]
- ],
  "known": [
   {
    "id": 0,
@@ -336,48 +318,6 @@
     "name": "LOC_VICTORY_MODERN_SCIENCE_NAME",
     "rule": "Maximize the greatest Innovation output of all other players."
    }
-  ],
-  "legacyPaths": [
-   {
-    "type": "LEGACY_PATH_ANTIQUITY_CULTURE",
-    "name": "Wonders of the Ancient World",
-    "rule": "Build 7 World Wonders.",
-    "milestones": [
-     2,
-     4,
-     7
-    ]
-   },
-   {
-    "type": "LEGACY_PATH_ANTIQUITY_MILITARY",
-    "name": "Pax Imperatoria",
-    "rule": "Have 12 Towns or Cities in your empire. Conquered Settlements count as 2.",
-    "milestones": [
-     6,
-     9,
-     12
-    ]
-   },
-   {
-    "type": "LEGACY_PATH_ANTIQUITY_SCIENCE",
-    "name": "Great Library",
-    "rule": "Display 10 Codices in your empire.",
-    "milestones": [
-     3,
-     6,
-     10
-    ]
-   },
-   {
-    "type": "LEGACY_PATH_ANTIQUITY_ECONOMIC",
-    "name": "Silk Roads",
-    "rule": "Assign 20 Resources to your Settlements.",
-    "milestones": [
-     7,
-     14,
-     20
-    ]
-   }
   ]
  },
  "available": {
@@ -391,5 +331,27 @@
    "Discipline (8 turns) unlocks: Survey, Dur-Sharrukin, Army Commander, Hazarapatis, Legatus",
    "Spada (10 turns) unlocks: Kara I, Gate of All Nations"
   ]
- }
+ },
+ "victoryStandings": [
+  {
+   "type": "VICTORY_MILITARY_MODERN",
+   "rank": 2,
+   "score": 4
+  },
+  {
+   "type": "VICTORY_CULTURE_MODERN",
+   "rank": 1,
+   "score": 9
+  },
+  {
+   "type": "VICTORY_ECONOMIC_MODERN",
+   "rank": 3,
+   "score": 2
+  },
+  {
+   "type": "VICTORY_SCIENCE_MODERN",
+   "rank": 2,
+   "score": 6
+  }
+ ]
 }

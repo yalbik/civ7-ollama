@@ -27,7 +27,7 @@ def _visible(items: Any, *keys: str) -> list[dict[str, Any]]:
 def sanitize(raw: dict[str, Any]) -> dict[str, Any]:
     seen = raw.get("seen") or {}
     rules = raw.get("rules") or {}
-    clean = _pick(raw, "turn", "age", "ageProgress", "mapSize", "legacyScores")
+    clean = _pick(raw, "turn", "age", "ageProgress", "mapSize", "victoryStandings")
     clean["me"] = _pick(raw.get("me"), "leaderType", "leader", "civType", "civ", "leaderTraits", "civTraits")
     clean["economy"] = _pick(raw.get("economy"), "gold", "influence", "goldPerTurn", "science", "culture",
                              "production", "food", "happiness")
@@ -46,7 +46,6 @@ def sanitize(raw: dict[str, Any]) -> dict[str, Any]:
     clean["tree"] = _pick(raw.get("tree"), "tech", "civic")
     clean["rules"] = {
         "victories": [_pick(v, "type", "name", "rule") for v in rules.get("victories") or []],
-        "legacyPaths": [_pick(v, "type", "name", "rule", "milestones") for v in rules.get("legacyPaths") or []],
     }
     return clean
 
@@ -60,12 +59,6 @@ def derived(snapshot: dict[str, Any]) -> dict[str, Any]:
     count = settlements.get("count", len(cities))
     hostiles = [u for u in snapshot.get("seen", {}).get("units", []) if u.get("hostile")]
     progress = snapshot.get("ageProgress") or [0, 0]
-    scores = dict(snapshot.get("legacyScores") or [])
-    legacy = {}
-    for path in snapshot.get("rules", {}).get("legacyPaths", []):
-        score = scores.get(path.get("type")) or 0
-        ahead = [m for m in path.get("milestones", []) if m > score]
-        legacy[path.get("type")] = {"score": score, "next_milestone": min(ahead) if ahead else None}
     return {
         "settlement_room": None if cap is None else cap - count - founders,
         "founders": founders,
@@ -77,8 +70,46 @@ def derived(snapshot: dict[str, Any]) -> dict[str, Any]:
         "hostiles_in_sight": len(hostiles),
         "age_progress_percent": round(100 * progress[0] / progress[1]) if progress[1] else 0,
         "wars": [k["name"] for k in snapshot.get("known", []) if k.get("atWar") and k.get("kind") == "major"],
-        "legacy_progress": legacy,
+        "dominance_window": dominance_window(snapshot.get("age"), round(100 * progress[0] / progress[1]) if progress[1] else 0),
+        "victory_standings": victory_standings(snapshot),
     }
+
+
+def dominance_window(age: Any, progress_percent: int) -> str:
+    """The current dominance threshold window (1.5.1): the multiple of the
+    second-place score a dominance victory needs, or 'not yet reachable'."""
+    if age == "AGE_ANTIQUITY" or (age == "AGE_EXPLORATION" and progress_percent < 50):
+        return "not yet reachable (Transcendent needs 6x second place from 50% of Exploration)"
+    if age == "AGE_EXPLORATION" and progress_percent < 80:
+        return "Transcendent: 6x the second-place score, held 5 turns"
+    if age == "AGE_EXPLORATION" or (age == "AGE_MODERN" and progress_percent < 20):
+        return "Crushing: 4x the second-place score, held 5 turns"
+    if age == "AGE_MODERN" and progress_percent < 40:
+        return "Decisive: 3x the second-place score, held 5 turns"
+    if age == "AGE_MODERN" and progress_percent < 60:
+        return "Momentous: 2x the second-place score, held 5 turns"
+    if age == "AGE_MODERN" and progress_percent < 80:
+        return "Substantive: 1.5x the second-place score, held 5 turns"
+    if age == "AGE_MODERN":
+        return "Narrow: 1.25x the second-place score, held 5 turns"
+    return "unknown"
+
+
+def victory_standings(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Only the standings the game reported for this player (fog-of-war safe).
+
+    Raw standings are accepted only as a list of {type, rank, score} dicts
+    with integer rank/score; anything else is dropped so a malformed or
+    leaked field can never reach a prompt."""
+    standings: dict[str, Any] = {}
+    for entry in snapshot.get("victoryStandings") or []:
+        if not isinstance(entry, dict):
+            continue
+        kind, rank, score = entry.get("type"), entry.get("rank"), entry.get("score")
+        if isinstance(kind, str) and isinstance(rank, int) and isinstance(score, int) \
+                and not isinstance(rank, bool) and not isinstance(score, bool):
+            standings[kind] = {"rank": rank, "score": score}
+    return standings
 
 
 def _near(a: Any, b: Any, radius: int) -> bool:

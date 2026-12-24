@@ -88,11 +88,10 @@ are Minor accelerants, some granting Victory Points directly.
 - Many Minor Triumphs are first-come-first-served. A first-to-do-it
   Triumph is worth a detour only if the detour does not cost a turn of
   your primary engine.
-- The bridge still tracks a `legacy_path` field on your plan. In 1.5.1
-  read it as your **Triumph focus**: the attribute family (science,
-  culture, economic, military) whose Major Triumphs you are pushing
-  this Age, and whose Dedications you want next Age. Choose the focus
-  that serves your primary victory, or justify the deviation.
+- The bridge tracks a `triumph_focus` on your plan: the attribute family
+  (science, culture, economic, military) whose Major Triumphs you are
+  pushing this Age, and whose Dedications you want next Age. Choose the
+  focus that serves your primary victory, or justify the deviation.
 - Triumph Sets (Default, Trailblazer — first only, Conqueror —
   militaristic only, Classic — old Legacy-Path-like goals, Explorer —
   exploration-heavy) are set at game creation. If the set is Trailblazer,

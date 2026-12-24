@@ -2,6 +2,10 @@
 
 ## Unreleased (version 1)
 
+- 1.5.1 only: the Legacy Path system was removed from the bridge. The plan field is now
+  `triumph_focus` (old saved plans migrate on load), the snapshot reports dominance windows and
+  victory standings instead of legacy scores, dedication actions are `add_dedication` /
+  `finish_dedications`, and prompts/coherence check Triumph focus against the primary victory.
 - AI strategy guide: `docs/civ7-ai-strategy-guide.md`, researched for Civ VII 1.5.1 (Triumphs and
   dominance victories replace the old Legacy Paths), covering every leader/persona, all six attribute
   trees, Apex/Time-Tested civs and Syncretism, towns/cities, war, diplomacy, religion, and age

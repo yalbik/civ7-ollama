@@ -172,11 +172,11 @@ def test_failed_retry_after_incoherent_answer_keeps_first_choices_and_applies_no
     """A timed-out second attempt must not crash or drop the first attempt's choices."""
     from bridge.ollama_client import OllamaTimeout
     strategist = json.dumps({"scores": {c: 5 for c in ["science", "culture", "economic", "military", "score"]},
-                             "primary": "economic", "fallback": "military", "legacy_path": "economic",
+                             "primary": "economic", "fallback": "military", "triumph_focus": "economic",
                              "war_stance": "defensive", "opening_plan": [], "tech_priorities": [],
                              "civic_priorities": ["Discipline"], "rationale": "ok",
                              "engine_evidence": "economic attributes on the leader and civilization",
-                             "legacy_justification": "economic legacy serves the primary victory",
+                             "focus_justification": "economic legacy serves the primary victory",
                              "next_tasks": []})
     # The default civic (Mysticism) breaks the plan's queue, so a retry is
     # asked; the retry times out and the first attempt's choices must stand.
@@ -191,7 +191,7 @@ def test_failed_retry_after_incoherent_answer_keeps_first_choices_and_applies_no
 
 def test_research_only_counts_as_done_once_it_leaves_progress(controller: Any,
                                                               snapshot: dict[str, Any]) -> None:
-    plan = Strategy(primary="science", fallback="economic", legacy_path="science", war_stance="defensive",
+    plan = Strategy(primary="science", fallback="economic", triumph_focus="science", war_stance="defensive",
                     age="AGE_ANTIQUITY")
     seat, _ = controller(Scripted())
     seat._note_research(plan, snapshot)  # Animal Husbandry in progress
@@ -257,11 +257,11 @@ def test_task_chain_and_history_survive_a_restart_and_reports_are_applied(contro
     seat.strategy = None
     seat._turn = None
     strategist = _json.dumps({"scores": {c: 5 for c in ["science", "culture", "economic", "military", "score"]},
-                              "primary": "economic", "fallback": "military", "legacy_path": "economic",
+                              "primary": "economic", "fallback": "military", "triumph_focus": "economic",
                               "war_stance": "defensive", "opening_plan": [], "tech_priorities": ["Writing"],
                               "civic_priorities": [], "rationale": "ok",
                               "engine_evidence": "economic attributes on the leader and civilization",
-                              "legacy_justification": "economic legacy serves the primary victory",
+                              "focus_justification": "economic legacy serves the primary victory",
                               "next_tasks": [{"id": "t1", "text": "Research Writing next"},
                                              {"id": "t2", "text": "Grow Pārsa onto the flat tile",
                                               "due_turn": 19}]})

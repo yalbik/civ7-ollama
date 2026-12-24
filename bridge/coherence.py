@@ -37,11 +37,11 @@ def check_strategy(proposal: Strategy, snapshot: dict[str, Any]) -> list[str]:
             f"Nothing in your leader or civilization supports a {proposal.primary} victory "
             f"(supported: {', '.join(supported)}). Choose one of those or prove the engine in engine_evidence."
         )
-    if proposal.primary != "score" and proposal.legacy_path != proposal.primary \
-            and len(proposal.legacy_justification.strip()) < 30:
+    if proposal.primary != "score" and proposal.triumph_focus != proposal.primary \
+            and len(proposal.focus_justification.strip()) < 30:
         violations.append(
-            f"Legacy path {proposal.legacy_path} does not serve a {proposal.primary} victory; "
-            "choose the matching path or justify it in legacy_justification."
+            f"Triumph focus {proposal.triumph_focus} does not serve a {proposal.primary} victory; "
+            "choose the matching focus or justify it in focus_justification."
         )
     return violations
 
@@ -93,7 +93,7 @@ def check_choices(
         label = option["label"]
         kind = decision["kind"]
         if kind == "production":
-            wants_wonder = "culture" in (strategy.primary, strategy.legacy_path) \
+            wants_wonder = "culture" in (strategy.primary, strategy.triumph_focus) \
                 or _named(label, strategy.opening_plan)
             if "wonder" in tags and not wants_wonder:
                 problems[key] = "Do not build a wonder the plan does not call for."

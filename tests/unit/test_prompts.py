@@ -9,7 +9,7 @@ from bridge import prompts
 from bridge.snapshot import derived, sanitize
 from bridge.strategy import Strategy, Task
 
-PLAN = Strategy(primary="science", fallback="economic", legacy_path="science", war_stance="defensive",
+PLAN = Strategy(primary="science", fallback="economic", triumph_focus="science", war_stance="defensive",
                 tech_priorities=["Writing"], rationale="Libraries first.", age="AGE_ANTIQUITY",
                 next_tasks=[Task("t1", "Finish the library in Pārsa before any district")])
 
@@ -55,10 +55,24 @@ def test_game_text_cannot_close_the_data_block(snapshot: dict[str, Any],
 def test_strategist_sees_live_victory_rules(snapshot: dict[str, Any]) -> None:
     clean = sanitize(snapshot)
     text, schema = prompts.strategist_prompt(clean, derived(clean), None, None, [])
-    assert snapshot["rules"]["legacyPaths"][0]["rule"] in text
+    assert snapshot["rules"]["victories"][0]["rule"] in text
+    assert "Triumphs replace Legacy Paths" in text
     assert schema["properties"]["primary"]["enum"][-1] == "score"
+    assert "triumph_focus" in schema["required"] and "focus_justification" in schema["required"]
+    assert "legacy_path" not in schema["properties"]
     assert "next_tasks" in schema["required"]
     assert schema["properties"]["next_tasks"]["items"]["required"] == ["id", "text"]
+
+
+def test_dominance_window_and_standings_reach_the_tactical_prompt(snapshot: dict[str, Any],
+                                                                  decisions: list[dict[str, Any]]) -> None:
+    clean = sanitize(snapshot)
+    facts = derived(clean)
+    assert facts["dominance_window"].startswith("not yet reachable")  # turn 8, Antiquity
+    assert facts["victory_standings"]["VICTORY_CULTURE_MODERN"] == {"rank": 1, "score": 9}
+    text, _ = prompts.tactical_prompt(clean, facts, PLAN, decisions, [], [], 262144)
+    assert "Dominance window" in text and "Victory standings" in text
+    assert "Legacy progress" not in text and "legacyPaths" not in text
 
 
 def test_task_chain_and_expansion_guide_reach_the_tactical_prompt(snapshot: dict[str, Any],
@@ -71,8 +85,8 @@ def test_task_chain_and_expansion_guide_reach_the_tactical_prompt(snapshot: dict
 
 def test_campaign_plan_targets_and_done_research_reach_the_tactical_prompt(snapshot: dict[str, Any],
                                                                             decisions: list[dict[str, Any]]) -> None:
-    plan = Strategy(primary="military", fallback="economic", legacy_path="military", war_stance="opportunistic",
-                    campaign_plan="Settle the silk and marble corridor, then push the military legacy.",
+    plan = Strategy(primary="military", fallback="economic", triumph_focus="military", war_stance="opportunistic",
+                    campaign_plan="Settle the silk and marble corridor, then push the military Triumph focus.",
                     settlement_targets=[{"tile": "(73,30)", "reason": "SILK and rice, well spread from the capital"}],
                     done_research=["Animal Husbandry", "Bronze Working"])
     clean = sanitize(snapshot)

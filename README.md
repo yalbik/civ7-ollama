@@ -4,7 +4,7 @@ Play Sid Meier's Civilization VII against an opponent run by a language model **
 with [Ollama](https://ollama.com). The model founds cities, chooses production and research, moves its
 units and writes down why, and it only sees what its own civilization can see.
 
-**Status: playable.** Tested on Civ VII **1.5.1** with Ollama **0.40.25**. Full games have been played from
+**Status: playable.** Tested on Civ VII **1.5.1** (the latest version; the bridge targets 1.5.1 only) with Ollama **0.40.25**. Full games have been played from
 Antiquity through the Modern age to a victory, including age transitions, war, diplomacy, trade, religion and
 save/load. Most of those long games used a scripted player in place of the model, so expect rough edges in
 real play. See [What works](#what-works-and-what-does-not).

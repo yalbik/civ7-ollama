@@ -232,13 +232,34 @@
     return out.slice(0, 40);
   };
 
-  const rules = (age) => ({
+  const rules = () => ({
     victories: Array.from(GameInfo.Victories).map((v) => ({ type: v.VictoryType, name: text(v.Name), rule: text(v.Description) })),
-    legacyPaths: Array.from(GameInfo.LegacyPaths).filter((l) => l.Age === age).map((l) => ({
-      type: l.LegacyPathType, name: text(l.Name), rule: text(l.Description),
-      milestones: Array.from(GameInfo.AgeProgressionMilestones).filter((m) => m.LegacyPathType === l.LegacyPathType).map((m) => m.RequiredPathPoints),
-    })),
   });
+
+  // Victory standings for this player only, from whatever score API the build
+  // exposes. Returns [] when the API is absent; never guesses rival scores.
+  const victoryStandings = (p) => {
+    const out = [];
+    for (const v of Array.from(GameInfo.Victories)) {
+      const score = safe(() => {
+        const api = p.Victories;
+        if (!api) return null;
+        if (typeof api.getScore === 'function') return api.getScore(v.VictoryType);
+        if (typeof api.getVictoryScore === 'function') return api.getVictoryScore(v.VictoryType);
+        if (typeof api.getProgress === 'function') return api.getProgress(v.VictoryType);
+        return null;
+      }, null);
+      const rank = safe(() => {
+        const api = p.Victories;
+        if (!api || typeof api.getRank !== 'function') return null;
+        return api.getRank(v.VictoryType);
+      }, null);
+      if (typeof score === 'number' && typeof rank === 'number') {
+        out.push({ type: v.VictoryType, rank, score });
+      }
+    }
+    return out;
+  };
 
   const identity = (p) => {
     const leader = info('Leaders', p.leaderType) || {};
@@ -282,11 +303,11 @@
         tech: safe(() => { const n = p.Techs.getTargetNode?.(); const c = p.Techs.getResearching?.(); return nodeName(c) || nodeName(n); }),
         civic: safe(() => { const n = p.Culture.getTargetNode?.(); const c = p.Culture.getResearching?.(); return nodeName(c) || nodeName(n); }),
       },
-      legacyScores: safe(() => Array.from(GameInfo.LegacyPaths).filter((l) => l.Age === age).map((l) => [l.LegacyPathType, p.LegacyPaths.getScore(l.LegacyPathType)]), []),
+      victoryStandings: safe(() => victoryStandings(p), []),
       known: metPlayers(pid),
       seen: sightings(pid),
       resources: resourcesNear(pid, cities.map((c) => c.location).concat(units.map((u) => u.location)), 4),
-      rules: rules(age),
+      rules: rules(),
       tree: {
         tech: safe(() => treeNames([p.Techs.getTreeType()]), []),
         civic: safe(() => treeNames(Array.from(p.Culture.getAvailableTrees())), []),
@@ -1042,26 +1063,29 @@
       });
   };
 
-  const legacyState = (p) => {
+  // Dedication picking is still the Advanced Start deck in 1.5.1 (the
+  // AdvancedStart object and its MODIFY_DECK / USE_EFFECT / MARK_COMPLETED
+  // operations are unchanged); only the Legacy Path system that fed it is gone.
+  const dedicationState = (p) => {
     const a = safe(() => p.AdvancedStart);
     return a && !safe(() => a.getPlacementComplete(), true) ? a : null;
   };
 
-  const legacyOptions = (p) => {
-    const a = legacyState(p);
+  const dedicationOptions = (p) => {
+    const a = dedicationState(p);
     if (!a) return [];
     const out = [];
     for (const card of safe(() => a.getAvailableCards(), []) || []) {
       const args = { Type: 'ADD', ID: card.id };
       if (!safe(() => Game.PlayerOperations.canStart(p.id, PlayerOperationTypes.ADVANCED_START_MODIFY_DECK, args, false).Success, false)) continue;
-      out.push({ label: `${text(card.name)}: ${text(card.description)}`, action: { type: 'add_legacy', name: text(card.name), args }, tags: ['legacy'] });
+      out.push({ label: `${text(card.name)}: ${text(card.description)}`, action: { type: 'add_dedication', name: text(card.name), args }, tags: ['dedication'] });
     }
-    if (!out.length) out.push({ label: 'Finish choosing dedications and begin the age', action: { type: 'finish_legacy' }, tags: [] });
+    if (!out.length) out.push({ label: 'Finish choosing dedications and begin the age', action: { type: 'finish_dedications' }, tags: [] });
     return out.slice(0, 12);
   };
 
-  const finishLegacies = (p) => {
-    const a = legacyState(p);
+  const finishDedications = (p) => {
+    const a = dedicationState(p);
     if (!a) return { ok: false, reason: 'dedications are already chosen' };
     for (const card of a.getCards()) {
       for (const effect of card.info.effects) {
@@ -1086,8 +1110,8 @@
       decision(list, 'age_civ', 'age_civ', 'The age is over: choose the civilization you will lead in the next age', ageCivOptions(pid));
     }
     if (has('NOTIFICATION_AGE_TRANSITION') || has('NOTIFICATION_ADVANCED_START')) {
-      const cards = legacyOptions(p);
-      if (cards.length) decision(list, 'legacy', 'legacy', 'Choose a dedication to carry into the new age', cards);
+      const cards = dedicationOptions(p);
+      if (cards.length) decision(list, 'dedication', 'dedication', 'Choose a dedication to carry into the new age', cards);
     }
     for (const n of notes.filter((v) => v.type === 'NOTIFICATION_DIPLOMATIC_RESPONSE_REQUIRED')) {
       const r = responseOptions(p, n.raw.Target && n.raw.Target.id);
@@ -1310,8 +1334,8 @@
         if (result.ok) closeAgeScreen();
         break;
       }
-      case 'add_legacy': result = playerSend(pid, PlayerOperationTypes.ADVANCED_START_MODIFY_DECK, action.args); break;
-      case 'finish_legacy': result = finishLegacies(p); break;
+      case 'add_dedication': result = playerSend(pid, PlayerOperationTypes.ADVANCED_START_MODIFY_DECK, action.args); break;
+      case 'finish_dedications': result = finishDedications(p); break;
       case 'choose_syncretism': result = playerSend(pid, action.op, action.args); break;
       case 'choose_celebration': result = playerSend(pid, PlayerOperationTypes.CHOOSE_GOLDEN_AGE, action.args); break;
       case 'choose_pantheon': result = playerSend(pid, PlayerOperationTypes.FOUND_PANTHEON, action.args); break;
@@ -1449,7 +1473,7 @@
       const option = ageCivOptions(pid)[0];
       if (option && A.execute(pid, option.action).ok) log.push('chose ' + option.action.name + ' for the next age');
     } else if (blocking === 'NOTIFICATION_AGE_TRANSITION' || blocking === 'NOTIFICATION_ADVANCED_START') {
-      const option = legacyOptions(p)[0];
+      const option = dedicationOptions(p)[0];
       if (option && A.execute(pid, option.action).ok) log.push(option.action.name ? 'took the dedication ' + option.action.name : 'finished the dedications');
     } else if (blocking === 'TRADITIONS' || blocking === 'CRISIS') {
       const option = policyOptions(p)[0];

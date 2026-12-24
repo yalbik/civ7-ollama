@@ -9,19 +9,21 @@ from bridge.coherence import check_choices, check_strategy
 from bridge.strategy import Strategy
 
 SNAPSHOT = {"me": {"leaderTraits": ["leader attribute scientific"], "civTraits": ["attribute economic"]}}
-PLAN = Strategy(primary="science", fallback="economic", legacy_path="science", war_stance="defensive",
+PLAN = Strategy(primary="science", fallback="economic", triumph_focus="science", war_stance="defensive",
                 tech_priorities=["Writing"])
 
 
-@pytest.mark.parametrize(("primary", "legacy"), [("science", "culture"), ("economic", "science")])
-def test_legacy_path_must_serve_the_primary_victory(primary: str, legacy: str) -> None:
-    proposal = replace(PLAN, primary=primary, fallback="military", legacy_path=legacy)
+@pytest.mark.parametrize(("primary", "focus"), [("science", "culture"), ("economic", "science")])
+def test_triumph_focus_must_serve_the_primary_victory(primary: str, focus: str) -> None:
+    proposal = replace(PLAN, primary=primary, fallback="military", triumph_focus=focus)
     assert any("does not serve" in v for v in check_strategy(proposal, SNAPSHOT))
+    justified = replace(proposal, focus_justification="Dedication unlocks outweigh alignment this Age")
+    assert check_strategy(justified, SNAPSHOT) == []
 
 
 def test_victory_needs_an_engine_and_score_is_never_primary() -> None:
     assert check_strategy(PLAN, SNAPSHOT) == []
-    culture = replace(PLAN, primary="culture", legacy_path="culture")
+    culture = replace(PLAN, primary="culture", triumph_focus="culture")
     assert any("supports a culture victory" in v for v in check_strategy(culture, SNAPSHOT))
     assert any("Score" in v for v in check_strategy(replace(PLAN, primary="score"), SNAPSHOT))
 

@@ -79,8 +79,9 @@ Your answer is JSON matching the requested format, and nothing else."""
 
 STRATEGIST_TASK = """You are setting long-term strategy. Score each victory (science, culture, economic, military, score)
 from 0 to 10 against your leader and civilization traits and your surroundings, then commit to a primary and a
-different fallback. Score is a fallback only. Choose the legacy path that serves the primary victory; if you choose
-another, explain why in legacy_justification. If your traits give no engine for your primary, explain the engine
+different fallback. Score is a fallback only. Choose the Triumph focus (the attribute family whose Major Triumphs
+you push this Age and whose Dedications you want next Age) that serves the primary victory; if you choose another,
+explain why in focus_justification. If your traits give no engine for your primary, explain the engine
 in engine_evidence. Priorities are technology and civic names from the available lists.
 
 Then write next_tasks: a short rolling list (at most 6) of checkable steps for the next few turns, in order.
@@ -90,7 +91,7 @@ On a review, replace next_tasks wholesale with the new few-turn list.
 
 Then write campaign_plan: a few sentences for the rest of this age and into the next. Name the settlement
 targets you are heading for (a tile, river, or resource), the tech and civic arcs that serve the primary,
-the legacy path you are pushing, and how you will handle the age transition. Write settlement_targets as a
+the Triumph focus you are pushing (and the Major Triumphs that unlock the Dedications you want), and how you will handle the age transition. Write settlement_targets as a
 list of sites you are committing to, each with a tile, a river or resource, and why it beats the alternatives
 you saw. A settlement target is a commitment, not a suggestion: a tactical turn that has a settler and a
 recommended site near one of these targets must march to it, and must found on it when it arrives. Do not
@@ -110,8 +111,8 @@ PHASES: dict[str, str] = {
                    "DO NOT switch production mid-build, skip the research plan, or churn policies.",
     "Confrontation": "Priorities: answer threats, protect cities, use diplomacy as leverage.\n"
                      "DO NOT make suicide attacks or open wars the plan does not call for.",
-    "Age transition": "Priorities: finish the legacy path, keep your victory engine.\n"
-                      "DO NOT switch legacy path without a strong reason.",
+    "Age transition": "Priorities: bank Major Triumphs for Dedications, keep your victory engine.\n"
+                      "DO NOT switch Triumph focus without a strong reason.",
     "Victory push": "Priorities: convert your strength into victory points and defend the lead.\n"
                     "DO NOT abandon a winnable victory for score.",
     "Endgame defence": "Priorities: hold cities and protect victory infrastructure.\n"
@@ -203,8 +204,9 @@ def render_state(snapshot: dict[str, Any], facts: dict[str, Any], budget: int | 
         "Researching: technology " + str(snapshot.get("research", {}).get("tech") or "nothing")
         + ", civic " + str(snapshot.get("research", {}).get("civic") or "nothing"),
         "Threatened cities: " + _join(facts.get("threatened_cities", [])),
-        "Legacy progress: " + _join([f"{k}: {v['score']} (next milestone {v['next_milestone']})"
-                                    for k, v in facts.get("legacy_progress", {}).items()]),
+        "Dominance window: " + str(facts.get("dominance_window") or "unknown"),
+        "Victory standings (only what the game reported): " + _join(
+            [f"{k}: rank {v['rank']}, score {v['score']}" for k, v in facts.get("victory_standings", {}).items()]),
     ]
     extras = [
         "Met players: " + _join(list(known_names.values())),
@@ -227,11 +229,12 @@ def render_state(snapshot: dict[str, Any], facts: dict[str, Any], budget: int | 
 
 def render_rules(snapshot: dict[str, Any]) -> str:
     rules = snapshot.get("rules", {})
-    lines = ["Victory conditions:"]
+    lines = ["Victory conditions (live game data; dominance victories need a multiple of the "
+             "second-place score held for 5 turns, Scientific needs 100 Innovation and a Launch Pad):"]
     lines += [f"- {v.get('type')}: {v.get('rule')}" for v in rules.get("victories", [])]
-    lines.append("Legacy paths this age:")
-    lines += [f"- {p.get('type')}: {p.get('rule')} Milestones at {p.get('milestones')}."
-              for p in rules.get("legacyPaths", [])]
+    lines.append("Triumphs replace Legacy Paths in 1.5.1: Major Triumphs unlock Dedications for the "
+                 "next Age (pick three); Minor Triumphs pay out instantly. There is no legacy-path "
+                 "score to chase — push the Triumph focus in the plan.")
     return game_data("\n".join(lines))
 
 
@@ -303,7 +306,7 @@ def strategist_prompt(snapshot: dict[str, Any], facts: dict[str, Any], previous:
                        "required": list(CONDITIONS)},
             "primary": {"type": "string", "enum": ordered},
             "fallback": {"type": "string", "enum": ordered[1:] + ordered[:1]},
-            "legacy_path": {"type": "string", "enum": paths},
+            "triumph_focus": {"type": "string", "enum": paths},
             "war_stance": {"type": "string", "enum": list(WAR_STANCES)},
             "opening_plan": names,
             "tech_priorities": names,
@@ -318,11 +321,11 @@ def strategist_prompt(snapshot: dict[str, Any], facts: dict[str, Any], previous:
                 "required": ["tile", "reason"]}},
             "rationale": text,
             "engine_evidence": text,
-            "legacy_justification": text,
+            "focus_justification": text,
         },
-        "required": ["scores", "primary", "fallback", "legacy_path", "war_stance", "opening_plan",
+        "required": ["scores", "primary", "fallback", "triumph_focus", "war_stance", "opening_plan",
                      "tech_priorities", "civic_priorities", "next_tasks", "campaign_plan",
-                     "settlement_targets", "rationale", "engine_evidence", "legacy_justification"],
+                     "settlement_targets", "rationale", "engine_evidence", "focus_justification"],
     }
     return _with_format(parts, schema), schema
 

@@ -10,6 +10,10 @@ from typing import Any
 
 PATHS = ("science", "culture", "economic", "military")
 CONDITIONS = (*PATHS, "score")
+# Triumph focus families: the attribute family whose Major Triumphs the plan pushes
+# this Age (1.5.1 replaced Legacy Paths with Triumphs). Focuses are the victory
+# families, not Diplomatic/Expansionist: those feed Triumphs through Dedications
+# and Attribute Points, but the focus names the victory engine being banked.
 WAR_STANCES = ("defensive", "opportunistic", "aggressive")
 
 
@@ -72,7 +76,7 @@ def _coerce_targets(raw: Any) -> list[dict[str, str]]:
 class Strategy:
     primary: str
     fallback: str
-    legacy_path: str
+    triumph_focus: str
     war_stance: str
     opening_plan: list[str] = field(default_factory=list)
     tech_priorities: list[str] = field(default_factory=list)
@@ -84,7 +88,7 @@ class Strategy:
     scores: dict[str, int] = field(default_factory=dict)
     rationale: str = ""
     engine_evidence: str = ""
-    legacy_justification: str = ""
+    focus_justification: str = ""
     age: str = ""
     civ: str = ""
     reviewed_turn: int = 0
@@ -94,6 +98,12 @@ class Strategy:
     def from_dict(cls, data: dict[str, Any]) -> Strategy:
         if not isinstance(data, dict):
             raise ValueError("strategy data is not an object")
+        # Saved plans from the pre-1.4.0 build stored legacy_path /
+        # legacy_justification; the 1.5.1 model uses triumph_focus.
+        if "triumph_focus" not in data and "legacy_path" in data:
+            data = {**data, "triumph_focus": data["legacy_path"]}
+        if "focus_justification" not in data and "legacy_justification" in data:
+            data = {**data, "focus_justification": data["legacy_justification"]}
         known = {f.name for f in fields(cls)}
         kwargs = {k: v for k, v in data.items() if k in known}
         if isinstance(kwargs.get("next_tasks"), list) and kwargs["next_tasks"] \
@@ -105,12 +115,12 @@ class Strategy:
         strategy = cls(**kwargs)
         if strategy.primary not in CONDITIONS or strategy.fallback not in CONDITIONS:
             raise ValueError("strategy names an unknown victory condition")
-        if strategy.legacy_path not in PATHS or strategy.war_stance not in WAR_STANCES:
-            raise ValueError("strategy has an unknown legacy path or war stance")
+        if strategy.triumph_focus not in PATHS or strategy.war_stance not in WAR_STANCES:
+            raise ValueError("strategy has an unknown Triumph focus or war stance")
         return strategy
 
     def summary(self) -> str:
-        return (f"primary {self.primary}, fallback {self.fallback}, legacy path {self.legacy_path}, "
+        return (f"primary {self.primary}, fallback {self.fallback}, Triumph focus {self.triumph_focus}, "
                 f"war stance {self.war_stance}")
 
 
