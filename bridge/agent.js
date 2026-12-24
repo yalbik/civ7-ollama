@@ -1439,12 +1439,11 @@
     }
     const blocking = A.blocking(pid);
     if (blocking === 'UNITS' || blocking === 'UNIT_NEEDS_ORDERS' || blocking === 'STACKED_UNITS') {
-      // Never hand end-turn to a game that still has an unordered unit, and
-      // never let the model see a decision list that hides one.
-      if (A.forceClearUnits(pid).length) {
-        if (A.blocking(pid) === 'NONE') return true;
-        return { ok: false, reason: A.blocking(pid) };
-      }
+      // Give every unordered unit a safe order first. If the blocker clears,
+      // stop here; otherwise fall through to the unit branch below, which
+      // separates stacked units and escalates.
+      log.push(...A.forceClearUnits(pid));
+      if (A.blocking(pid) === 'NONE') return log;
     }
     if (blocking === 'CHOOSE_CIVILIZATION') {
       const option = ageCivOptions(pid)[0];

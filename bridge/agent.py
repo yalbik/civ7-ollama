@@ -45,9 +45,6 @@ class GameAgent:
     def set_cover(self, message: str) -> None:
         self._invoke("setCover", message)
 
-    def release_seat(self) -> None:
-        self._invoke("releaseSeat")
-
     def leave_defeat(self, seat: int) -> bool:
         return self._invoke("leaveDefeat", seat, mutates=True)
 

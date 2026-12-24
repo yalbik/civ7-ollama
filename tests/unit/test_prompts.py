@@ -86,6 +86,15 @@ def test_strategist_schema_requires_campaign_and_targets(snapshot: dict[str, Any
     assert schema["properties"]["settlement_targets"]["items"]["required"] == ["tile", "reason"]
 
 
+def test_tactical_prompt_tolerates_unknown_settlement_cap(snapshot: dict[str, Any],
+                                                          decisions: list[dict[str, Any]]) -> None:
+    clean = sanitize(snapshot)
+    facts = derived(clean)
+    facts["settlement_room"] = None  # cap not reported by the game
+    text, _ = prompts.tactical_prompt(clean, facts, PLAN, decisions, [], [], 262144)
+    assert "Phase:" in text
+
+
 def test_recent_divergences_are_shown_back_to_the_model(snapshot: dict[str, Any],
                                                         decisions: list[dict[str, Any]]) -> None:
     clean = sanitize(snapshot)

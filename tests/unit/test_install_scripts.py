@@ -63,6 +63,7 @@ def test_uninstall_removes_only_what_the_project_made(project: Path) -> None:
     (project / "logs" / "my-notes.txt").write_text("mine")
     (project / "state").mkdir()
     (project / "state" / "1-2-seat1.json").write_text("{}")
+    (project / "state" / "1-2-seat1.history.json").write_text("{}")
 
     assert run(project, "uninstall.ps1").returncode == 0
     assert not target.exists() and not (project / ".venv").exists()

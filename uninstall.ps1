@@ -69,9 +69,12 @@ if ($RemoveData) {
         if ($logging.state_dir) { $stateDir = $logging.state_dir }
     }
     # Only files the helper writes: these folders are configurable and may hold other things.
+    # The history file shares the plan's stem, so it is covered by the plan pattern above;
+    # the second state pattern catches a history file left behind when the plan is gone.
     $targets = @(
         @{ Folder = $logDir; Pattern = '^ollama-\d+-\d{8}-\d{6}(\.log|-debug\.jsonl)$' },
-        @{ Folder = $stateDir; Pattern = '-seat\d+\.(json|tmp)$' })
+        @{ Folder = $stateDir; Pattern = '-seat\d+\.(json|tmp)$' },
+        @{ Folder = $stateDir; Pattern = '-seat\d+\.history\.json$' })
     foreach ($target in $targets) {
         $folder = $target.Folder
         if (-not [IO.Path]::IsPathRooted($folder)) { $folder = Join-Path $root $folder }

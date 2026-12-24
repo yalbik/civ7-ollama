@@ -325,7 +325,7 @@ def tactical_prompt(snapshot: dict[str, Any], facts: dict[str, Any], strategy: S
     phase = classify_phase(snapshot, facts)
     budget = max(4_000, (num_ctx - RESERVED_TOKENS) * CHARS_PER_TOKEN)
     head = [_plan(strategy), f"Phase: {phase}.\n{PHASES[phase]}"]
-    if phase in ("Expansion", "Opening", "Development") or facts.get("settlement_room", 0) > 0:
+    if phase in ("Expansion", "Opening", "Development") or (facts.get("settlement_room") or 0) > 0:
         head.append(EXPANSION_GUIDE)
     tail = [render_decisions(decisions)]
     if violations:

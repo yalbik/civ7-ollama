@@ -2,6 +2,11 @@
 
 ## Unreleased (version 1)
 
+- Hardening: a timed-out re-ask no longer crashes the bridge or discards the first attempt's choices;
+  `unstick` always returns a list of notes, so the Python loop cannot iterate a boolean or dict; one bad
+  poll no longer kills the bridge. Research only counts as done once it leaves progress, so switching
+  away from a node no longer makes the prompt claim it was researched. `uninstall.ps1 -RemoveData` now
+  also removes the persisted turn-history files, and dev-only packages moved to `requirements-dev.txt`.
 - Turn-loop safety: decisions solved in an earlier round are not re-asked; on the last round the bridge
   force-clears every unordered unit and ends the turn, and `endTurn` itself force-clears unit blockers
   before sending the turn. A turn that still cannot complete backs off for a minute instead of being

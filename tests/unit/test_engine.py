@@ -167,6 +167,41 @@ def test_plan_from_the_previous_age_survives_the_turn_counter_reset(tmp_path: Pa
     assert load_strategy(path, {"turn": 2, "age": "AGE_EXPLORATION", "me": {}})
 
 
+def test_failed_retry_after_incoherent_answer_keeps_first_choices_and_applies_no_tasks(
+        controller: Any, decisions: list[dict[str, Any]]) -> None:
+    """A timed-out second attempt must not crash or drop the first attempt's choices."""
+    from bridge.ollama_client import OllamaTimeout
+    strategist = json.dumps({"scores": {c: 5 for c in ["science", "culture", "economic", "military", "score"]},
+                             "primary": "economic", "fallback": "military", "legacy_path": "economic",
+                             "war_stance": "defensive", "opening_plan": [], "tech_priorities": [],
+                             "civic_priorities": ["Discipline"], "rationale": "ok",
+                             "engine_evidence": "economic attributes on the leader and civilization",
+                             "legacy_justification": "economic legacy serves the primary victory",
+                             "next_tasks": []})
+    # The default civic (Mysticism) breaks the plan's queue, so a retry is
+    # asked; the retry times out and the first attempt's choices must stand.
+    first = json.dumps({"choices": {d["key"]: d["default"] for d in decisions},
+                        "summary": "First attempt", "divergence": "",
+                        "completed_tasks": ["t1"], "blocked_tasks": []})
+    seat, game = controller(Scripted(strategist, first, OllamaTimeout("slow")))
+    assert seat.play_turn()
+    assert game.ended == 1
+    assert seat.strategy.next_tasks == []  # no task reports from a failed retry
+
+
+def test_research_only_counts_as_done_once_it_leaves_progress(controller: Any,
+                                                              snapshot: dict[str, Any]) -> None:
+    plan = Strategy(primary="science", fallback="economic", legacy_path="science", war_stance="defensive",
+                    age="AGE_ANTIQUITY")
+    seat, _ = controller(Scripted())
+    seat._note_research(plan, snapshot)  # Animal Husbandry in progress
+    assert plan.done_research == []
+    seat._note_research(plan, {**snapshot, "research": {"tech": "Animal Husbandry", "civic": "Mysticism"}})
+    assert plan.done_research == []
+    seat._note_research(plan, {**snapshot, "research": {"tech": "Writing", "civic": "Mysticism"}})
+    assert plan.done_research == ["Animal Husbandry"]
+
+
 def test_a_turn_that_never_clears_ends_via_force_clear_and_does_not_loop(controller: Any) -> None:
     seat, game = controller(Scripted())
     game.blocking = "UNITS"

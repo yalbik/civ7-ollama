@@ -63,6 +63,7 @@ class SeatController:
         self.strategy: Strategy | None = None
         self.history: list[str] = []
         self.divergences: list[str] = []
+        self._research_seen: dict[str, str | None] = {}
         self._turn: int | None = None
         self._calls = 0
         self._actions = 0
@@ -83,7 +84,7 @@ class SeatController:
         self._ensure_strategy(snapshot, facts)
 
         done: list[str] = []
-        self._solved = set()
+        self._solved: set[str] = set()
         for round_number in range(MAX_ROUNDS):
             decisions = self.game.decisions(self.seat)
             if round_number:
@@ -256,18 +257,28 @@ class SeatController:
         self.log.said(self.strategy.rationale)
 
     def _note_research(self, strategy: Strategy, snapshot: dict[str, Any]) -> None:
-        """Record what finished since the last review so queues stop re-queuing it."""
+        """Record research that was in progress and is no longer, so queues stop re-queuing it.
+
+        A node still being researched is not done: switching away from it must
+        not make the prompt claim it was researched. Remember the node seen
+        last time and only record it once it is gone from the snapshot.
+        """
         if strategy.age != snapshot.get("age"):
+            self._research_seen = {}
             return
+        changed = False
         for kind in ("tech", "civic"):
-            current = snapshot.get("research", {}).get(kind)
-            if not current:
-                continue
-            base = current.replace(" (mastery)", "").strip()
-            if base and base not in strategy.done_research:
-                strategy.done_research.append(base)
-                strategy.done_research = strategy.done_research[-24:]
-                save_strategy(self.state_file, strategy)
+            current = (snapshot.get("research", {}).get(kind) or "").replace(" (mastery)", "").strip() or None
+            previous = self._research_seen.get(kind)
+            # A different node now in progress (or the slot emptied) means the
+            # previous one finished; a node still in progress is not done.
+            if previous and previous != current and previous not in strategy.done_research:
+                strategy.done_research.append(previous)
+                changed = True
+            self._research_seen[kind] = current
+        if changed:
+            strategy.done_research = strategy.done_research[-24:]
+            save_strategy(self.state_file, strategy)
 
     def _strategist(self, snapshot: dict[str, Any], facts: dict[str, Any], previous: Strategy | None,
                     trigger: str | None) -> Strategy:
@@ -321,6 +332,7 @@ class SeatController:
         choices: dict[str, str] = {}
         problems: dict[str, str] = {}
         violations: list[str] = []
+        accepted: dict[str, Any] | None = None
         for attempt in range(2):
             if not self._can_call():
                 break
@@ -342,14 +354,15 @@ class SeatController:
                 self.divergences.append(str(data["divergence"]).strip())
                 self.divergences = self.divergences[-4:]
             if not incoherent and len(missing) * 2 <= len(decisions):
+                accepted = data
                 break
             if attempt == 0:
                 violations = [f"{k}: {why}" for k, why in problems.items()]
                 self.log.warning("asking again: " + " ".join(violations))
-        if choices:
+        if accepted is not None:
             # Task reports apply to the final accepted answer only, not to a
             # first attempt that was re-asked for incoherence.
-            self._record_tasks(data)
+            self._record_tasks(accepted)
         if not choices:
             self.log.warning("no usable answer from the model; using safe defaults")
             return defaults

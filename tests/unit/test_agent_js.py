@@ -24,3 +24,12 @@ def test_agent_refuses_unsafe_operations_and_hides_unseen_units() -> None:
     assert out["sent"] == 1  # only the legal move reached sendRequest
     assert out["visibleForeignUnits"] == [[4, 3]]
     assert out["foreignCities"] == 0
+    assert out["unstickIsList"] is True
+    assert out["unstickNotes"] == ["held a unit in place"]
+    assert out["blockingAfterUnstick"] == "NONE"
+    assert out["endTurnCleared"] is True
+    assert out["endTurnBlockedAfterClear"] == "NONE"
+    assert out["turnCompletes"] == 1
+    assert out["endTurnRefused"] is False
+    assert out["endTurnBlocked"] == "UNITS"
+    assert out["turnCompletesSticky"] == 1

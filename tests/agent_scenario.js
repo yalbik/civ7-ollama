@@ -15,13 +15,26 @@ const players = {
 };
 let local = me;
 let allowed = true;
+let blocking = 'NONE';
+let sticky = false;
+let turnCompletes = 0;
 const anyConst = new Proxy({}, { get: (_t, name) => name });
-const operations = { canStart: () => ({ Success: allowed }), sendRequest: (...args) => sent.push(args[1]) };
+const operations = {
+  canStart: () => ({ Success: allowed }),
+  sendRequest: (...args) => {
+    sent.push(args[1]);
+    if (args[1] === 'UNITOPERATION_SKIP_TURN' && !sticky) blocking = 'NONE';
+  },
+};
 Object.assign(globalThis, {
   UI: { isInGame: () => true }, Locale: { compose: (s) => s }, GameInfo: new Proxy({}, { get: () => Object.assign([], { lookup: () => null }) }),
-  GameContext: { get localPlayerID() { return local; }, hasSentTurnComplete: () => false },
+  GameContext: { get localPlayerID() { return local; }, hasSentTurnComplete: () => false,
+    sendTurnComplete: () => { turnCompletes++; } },
   Players: { get: (id) => players[id], getAlive: () => Object.values(players) },
-  Game: { turn: 1, age: 0, UnitOperations: operations, Notifications: { getIdsForPlayer: () => [] } },
+  Game: { turn: 1, age: 0, UnitOperations: operations, UnitCommands: operations,
+    Notifications: { getIdsForPlayer: () => [], getEndTurnBlockingType: () => blocking, findEndTurnBlocking: () => null } },
+  Units: { getQueuedOperationDestination: () => null, getReachableMovement: () => [] },
+  EndTurnBlockingTypes: { UNITS: 'UNITS', NONE: 'NONE' },
   UnitOperationTypes: anyConst, UnitOperationMoveModifiers: { ATTACK: 1, MOVE_IGNORE_UNEXPLORED_DESTINATION: 2 },
   GameplayMap: {
     getRevealedState: (_p, x) => (x < 10 ? 2 : 0),
@@ -50,4 +63,21 @@ out.sent = sent.length;
 const seen = A.snapshot(me).seen;
 out.visibleForeignUnits = seen.units.map((u) => u.at);
 out.foreignCities = seen.cities.length;
+
+// Unstick / end-turn contract: always a list of notes, and end-turn must
+// refuse a blocked turn after force-clearing, never send it.
+blocking = 'UNITS';
+const unstickResult = A.unstick(me);
+out.unstickIsList = Array.isArray(unstickResult);
+out.unstickNotes = unstickResult;
+out.blockingAfterUnstick = blocking;
+blocking = 'UNITS';
+out.endTurnCleared = A.endTurn(me).ok;
+out.endTurnBlockedAfterClear = blocking;
+out.turnCompletes = turnCompletes;
+sticky = true;
+blocking = 'UNITS';
+out.endTurnRefused = A.endTurn(me).ok;
+out.endTurnBlocked = blocking;
+out.turnCompletesSticky = turnCompletes;
 console.log(JSON.stringify(out));

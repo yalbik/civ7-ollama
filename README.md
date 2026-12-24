@@ -226,7 +226,7 @@ Unknown or missing keys are errors that name the key.
 | `ollama.base_url` | `http://127.0.0.1:11434` | must be local |
 | `ollama.model` | `muse-glimmer-1.5:latest` | exact installed tag; in-game picker writes it |
 | `ollama.num_ctx` | `262144` | do not lower unless the user asks |
-| `ollama.think` | `"high"` | `true`, `false`, `low`, `medium`, `high`, `xhigh`; unsupported → model default + warning |
+| `ollama.think` | `"xhigh"` | `true`, `false`, `low`, `medium`, `high`, `xhigh`; unsupported → model default + warning |
 | `ollama.keep_alive`, `timeout_seconds` | `30m`, `600` | |
 | `ollama.temperature`, `temperature_strategist` | `0.3`, `0.5` | |
 | `bridge.debugger_host`, `debugger_port`, `poll_seconds` | `127.0.0.1`, `9444`, `0.5` | host must be local |
@@ -259,8 +259,10 @@ Model settings are read when a game starts and stay fixed for that game.
 
 ### Tests (developers)
 
-`.venv\Scripts\python -m pytest` needs no game, Ollama or GPU (the in-game script test uses Node.js and is
-skipped without it). Real-game tests start and stop Civ VII themselves; Civ VII must not be running:
+Install the development tools first: `.venv\Scripts\python -m pip install -r requirements-dev.txt`.
+Then `.venv\Scripts\python -m pytest` needs no game, Ollama or GPU (the in-game script test uses Node.js and
+is skipped without it). Type-check with `.venv\Scripts\python -m mypy bridge`. Real-game tests start and
+stop Civ VII themselves; Civ VII must not be running:
 
 ```powershell
 $env:CIV7_INTEGRATION = '1'

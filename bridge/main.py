@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import time
+import traceback
 from pathlib import Path
 
 from bridge import prompts
@@ -147,6 +148,13 @@ class Bridge:
                 time.sleep(2)
             except (ConfigError, OllamaError) as exc:
                 self._say(f"Not playing until this is fixed: {exc}")
+                time.sleep(5)
+            except Exception:
+                # One bad poll must not end a long session: log the traceback
+                # and try again on the next poll.
+                traceback.print_exc()
+                if self.controller:
+                    self.controller.log.warning("unexpected error: " + traceback.format_exc(limit=3)[-300:])
                 time.sleep(5)
             time.sleep(self.config.bridge.poll_seconds)
 
