@@ -4,10 +4,11 @@ from typing import Any
 
 from bridge import prompts
 from bridge.snapshot import derived, sanitize
-from bridge.strategy import Strategy
+from bridge.strategy import Strategy, Task
 
 PLAN = Strategy(primary="science", fallback="economic", legacy_path="science", war_stance="defensive",
-                tech_priorities=["Writing"], rationale="Libraries first.", age="AGE_ANTIQUITY")
+                tech_priorities=["Writing"], rationale="Libraries first.", age="AGE_ANTIQUITY",
+                next_tasks=[Task("t1", "Finish the library in Pārsa before any district")])
 
 
 def tactical(snapshot: dict[str, Any], decisions: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
@@ -53,3 +54,21 @@ def test_strategist_sees_live_victory_rules(snapshot: dict[str, Any]) -> None:
     text, schema = prompts.strategist_prompt(clean, derived(clean), None, None, [])
     assert snapshot["rules"]["legacyPaths"][0]["rule"] in text
     assert schema["properties"]["primary"]["enum"][-1] == "score"
+    assert "next_tasks" in schema["required"]
+    assert schema["properties"]["next_tasks"]["items"]["required"] == ["id", "text"]
+
+
+def test_task_chain_and_expansion_guide_reach_the_tactical_prompt(snapshot: dict[str, Any],
+                                                                  decisions: list[dict[str, Any]]) -> None:
+    text, schema = tactical(snapshot, decisions)
+    assert "Next tasks" in text and "[t1] Finish the library" in text
+    assert "Expansion and growth" in text and "NAVIGABLE_RIVER" in text
+    assert "completed_tasks" in schema["required"] and "blocked_tasks" in schema["required"]
+
+
+def test_recent_divergences_are_shown_back_to_the_model(snapshot: dict[str, Any],
+                                                        decisions: list[dict[str, Any]]) -> None:
+    clean = sanitize(snapshot)
+    text, _ = prompts.tactical_prompt(clean, derived(clean), PLAN, decisions, [],
+                                      [], 262144, divergences=["research drifted to Writing"])
+    assert "already flagged these divergences" in text and "research drifted to Writing" in text

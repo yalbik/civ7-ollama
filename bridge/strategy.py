@@ -14,6 +14,45 @@ WAR_STANCES = ("defensive", "opportunistic", "aggressive")
 
 
 @dataclass
+class Task:
+    """One checkable step in the rolling task chain, handed from turn to turn."""
+
+    id: str
+    text: str
+    due_turn: int | None = None
+    blocked: bool = False
+
+    def describe(self) -> str:
+        suffix = []
+        if self.due_turn is not None:
+            suffix.append(f"due turn {self.due_turn}")
+        if self.blocked:
+            suffix.append("blocked")
+        return f"[{self.id}] {self.text}" + (f" ({', '.join(suffix)})" if suffix else "")
+
+
+def _coerce_tasks(raw: Any) -> list[Task]:
+    """Keep well-formed tasks from saved JSON or a model proposal; drop the rest."""
+    tasks: list[Task] = []
+    if not isinstance(raw, list):
+        return tasks
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        text = entry.get("text")
+        if not isinstance(text, str) or len(text.strip()) < 8:
+            continue
+        due = entry.get("due_turn")
+        if due is not None and not isinstance(due, int):
+            due = None
+        tasks.append(Task(id=str(entry.get("id") or f"t{len(tasks) + 1}"),
+                          text=text.strip(), due_turn=due, blocked=bool(entry.get("blocked"))))
+        if len(tasks) >= 10:
+            break
+    return tasks
+
+
+@dataclass
 class Strategy:
     primary: str
     fallback: str
@@ -22,6 +61,7 @@ class Strategy:
     opening_plan: list[str] = field(default_factory=list)
     tech_priorities: list[str] = field(default_factory=list)
     civic_priorities: list[str] = field(default_factory=list)
+    next_tasks: list[Task] = field(default_factory=list)
     scores: dict[str, int] = field(default_factory=dict)
     rationale: str = ""
     engine_evidence: str = ""
@@ -33,8 +73,14 @@ class Strategy:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Strategy:
+        if not isinstance(data, dict):
+            raise ValueError("strategy data is not an object")
         known = {f.name for f in fields(cls)}
-        strategy = cls(**{k: v for k, v in data.items() if k in known})
+        kwargs = {k: v for k, v in data.items() if k in known}
+        if isinstance(kwargs.get("next_tasks"), list) and kwargs["next_tasks"] \
+                and not all(isinstance(t, Task) for t in kwargs["next_tasks"]):
+            kwargs["next_tasks"] = _coerce_tasks(kwargs["next_tasks"])
+        strategy = cls(**kwargs)
         if strategy.primary not in CONDITIONS or strategy.fallback not in CONDITIONS:
             raise ValueError("strategy names an unknown victory condition")
         if strategy.legacy_path not in PATHS or strategy.war_stance not in WAR_STANCES:
@@ -57,8 +103,10 @@ def review_trigger(strategy: Strategy, snapshot: dict[str, Any]) -> str | None:
     return None
 
 
-def review_due(strategy: Strategy, snapshot: dict[str, Any], every: int) -> bool:
-    return review_trigger(strategy, snapshot) is not None or snapshot.get("turn", 0) - strategy.reviewed_turn >= every
+def review_due(strategy: Strategy, snapshot: dict[str, Any], every: int, divergences: list[str] | None = None) -> bool:
+    return (review_trigger(strategy, snapshot) is not None
+            or snapshot.get("turn", 0) - strategy.reviewed_turn >= every
+            or divergence_repeated(divergences or []) is not None)
 
 
 def state_path(directory: Path, game_id: str, seat: int) -> Path:
@@ -71,6 +119,32 @@ def save_strategy(path: Path, strategy: Strategy) -> None:
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(asdict(strategy), indent=1), encoding="utf-8")
     os.replace(temporary, path)
+
+
+def save_history(path: Path, history: list[str]) -> None:
+    """Persist bridge-authored turn summaries so a restart keeps the Recent turns view."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps({"history": history[-12:]}, indent=1), encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def load_history(path: Path) -> list[str]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [item for item in data.get("history", []) if isinstance(item, str)][:12] if isinstance(data, dict) else []
+
+
+def divergence_repeated(divergences: list[str], repeats: int = 3) -> str | None:
+    """The divergence wording repeated for `repeats` straight turns, or None."""
+    if len(divergences) < repeats:
+        return None
+    last = divergences[-1]
+    if last and all(d == last for d in divergences[-repeats:]):
+        return last
+    return None
 
 
 def load_strategy(path: Path, snapshot: dict[str, Any]) -> Strategy | None:

@@ -10,7 +10,7 @@ from typing import Any
 from bridge.coherence import supported_victories
 from bridge.strategy import CONDITIONS, PATHS, WAR_STANCES, Strategy
 
-PROMPT_VERSION = "1.2"
+PROMPT_VERSION = "1.3"
 RESERVED_TOKENS = 16_000
 CHARS_PER_TOKEN = 3
 # Ollama enforces the schema but does not show it to the model, so it is repeated in the prompt.
@@ -48,7 +48,13 @@ STRATEGIST_TASK = """You are setting long-term strategy. Score each victory (sci
 from 0 to 10 against your leader and civilization traits and your surroundings, then commit to a primary and a
 different fallback. Score is a fallback only. Choose the legacy path that serves the primary victory; if you choose
 another, explain why in legacy_justification. If your traits give no engine for your primary, explain the engine
-in engine_evidence. Priorities are technology and civic names from the available lists."""
+in engine_evidence. Priorities are technology and civic names from the available lists.
+
+Then write next_tasks: a short rolling list (at most 6) of checkable steps for the next few turns, in order.
+Each task needs a short id (t1, t2, ...), a concrete action naming a city or unit and what to do with it, and a
+due_turn when the turn is known. Include a settlement task only if it names a tile, a river, or the terrain and
+yields you are counting on. Keep a task only while it still fits the state; drop tasks that are already done.
+On a review, replace next_tasks wholesale with the new few-turn list."""
 
 PHASES: dict[str, str] = {
     "Opening": "Priorities: found your first city, scout, first technology and civic.\n"
@@ -67,9 +73,26 @@ PHASES: dict[str, str] = {
                        "DO NOT trade away anything critical or leave legal moves unplayed.",
 }
 
+EXPANSION_GUIDE = """Expansion and growth. Decide on terrain and yields, not on habit:
+- Settling: pick the recommended site, or a site whose menu factors show more resources, a river, a coast or
+  hills than the other options. Never settle on a tile adjacent to one of your settlements, never settle an
+  isolated flat tile when a river, coast, or hill site is offered, and never found while at the settlement cap.
+  Train a settler only when you can name the site you will found on; escort it and keep it safe.
+- Growth: each growth option states its terrain, feature and the improvement it will build. Grow onto the tile
+  with the best yield for the next few turns: prefer resources, navigable rivers and coasts, then flat tiles.
+  Hills, forest, rainforest and jungle are worth building on only when the improvement beats the tile's base
+  yield (for example a Mine on a hill, a Farm on a flat tile). Do not grow onto a tile that blocks a known
+  resource when a better tile is offered.
+- Production: in an idle city build what the current task and the plan call for. Keep a production building
+  queue for the food and production the next growth wants; do not build a wonder the plan does not call for,
+  and do not train a settler past the cap.
+- Town focus: keep a town growing while it is the only settlement that can grow; switch a town to a project
+  only when growth is blocked or the plan calls for the project. Upgrade a town to a city when it has enough
+  population to work its tiles well, not before."""
+
 
 def prompt_hash() -> str:
-    text = "\n".join([SYSTEM, STRATEGIST_TASK, ANSWER_FORMAT, *PHASES.values()])
+    text = "\n".join([SYSTEM, STRATEGIST_TASK, ANSWER_FORMAT, EXPANSION_GUIDE, *PHASES.values()])
     return hashlib.sha256(text.encode()).hexdigest()[:10]
 
 
@@ -158,13 +181,23 @@ def render_rules(snapshot: dict[str, Any]) -> str:
 
 
 def _plan(strategy: Strategy) -> str:
-    return "\n".join([
+    lines = [
         f"Your plan (fixed until the next review): {strategy.summary()}.",
         "Opening plan: " + _join(strategy.opening_plan),
         "Technology queue: " + _join(strategy.tech_priorities),
         "Civic queue: " + _join(strategy.civic_priorities),
         "Why: " + strategy.rationale,
-    ])
+        "Settlement rule: only found a settlement on a recommended site, or one you can name from the "
+        "menu's factors; keep settlements well spread, prefer navigable-river and coastal tiles, and "
+        "never found within reach of another settlement. Prefer flat tiles for growth, and only build "
+        "on hills, forest, rainforest or jungle when the improvement's yield beats the tile's base yield.",
+    ]
+    if strategy.next_tasks:
+        lines.append("Next tasks (handed down from the last review, in order):")
+        lines += [f"- {task.describe()}" for task in strategy.next_tasks]
+        lines.append("Finish tasks in order. If a task is already done or no longer fits, report it as "
+                     "completed_tasks; if it cannot be done this turn, report it as blocked_tasks with the reason.")
+    return "\n".join(lines)
 
 
 def strategist_prompt(snapshot: dict[str, Any], facts: dict[str, Any], previous: Strategy | None,
@@ -179,6 +212,9 @@ def strategist_prompt(snapshot: dict[str, Any], facts: dict[str, Any], previous:
     ]
     if previous:
         parts.append(_plan(previous))
+        if previous.next_tasks:
+            parts.append("Previous next_tasks are shown above. Carry over only those still true; add or "
+                         "replace with what the next few turns need.")
         parts.append(f"Review trigger: {trigger}." if trigger else
                      "Routine review: keep the primary victory; you may refine everything else.")
     if violations:
@@ -200,12 +236,17 @@ def strategist_prompt(snapshot: dict[str, Any], facts: dict[str, Any], previous:
             "opening_plan": names,
             "tech_priorities": names,
             "civic_priorities": names,
+            "next_tasks": {"type": "array", "maxItems": 6, "items": {"type": "object",
+                "properties": {"id": {"type": "string"}, "text": {"type": "string"},
+                               "due_turn": {"type": "integer"}},
+                "required": ["id", "text"]}},
             "rationale": text,
             "engine_evidence": text,
             "legacy_justification": text,
         },
         "required": ["scores", "primary", "fallback", "legacy_path", "war_stance", "opening_plan",
-                     "tech_priorities", "civic_priorities", "rationale", "engine_evidence", "legacy_justification"],
+                     "tech_priorities", "civic_priorities", "next_tasks", "rationale", "engine_evidence",
+                     "legacy_justification"],
     }
     return _with_format(parts, schema), schema
 
@@ -222,8 +263,11 @@ def choice_schema(decisions: list[dict[str, Any]]) -> dict[str, Any]:
             "choices": {"type": "object", "properties": properties, "required": list(properties)},
             "summary": {"type": "string"},
             "divergence": {"type": "string"},
+            "completed_tasks": {"type": "array", "items": {"type": "string"}},
+            "blocked_tasks": {"type": "array", "items": {"type": "object",
+                "properties": {"id": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id", "reason"]}},
         },
-        "required": ["choices", "summary", "divergence"],
+        "required": ["choices", "summary", "divergence", "completed_tasks", "blocked_tasks"],
     }
 
 
@@ -237,16 +281,22 @@ def render_decisions(decisions: list[dict[str, Any]]) -> str:
 
 def tactical_prompt(snapshot: dict[str, Any], facts: dict[str, Any], strategy: Strategy,
                     decisions: list[dict[str, Any]], history: list[str], violations: list[str],
-                    num_ctx: int) -> tuple[str, dict[str, Any]]:
+                    num_ctx: int, divergences: list[str] | None = None) -> tuple[str, dict[str, Any]]:
     phase = classify_phase(snapshot, facts)
     budget = max(4_000, (num_ctx - RESERVED_TOKENS) * CHARS_PER_TOKEN)
     head = [_plan(strategy), f"Phase: {phase}.\n{PHASES[phase]}"]
+    if phase in ("Expansion", "Opening", "Development"):
+        head.append(EXPANSION_GUIDE)
     tail = [render_decisions(decisions)]
     if violations:
         tail.append("Your last answer broke these rules; choose again:\n- " + "\n- ".join(violations))
     tail.append("For every decision give one option key in choices. In summary, say in one or two sentences what "
                 "you are doing this turn and why. In divergence, say how reality no longer fits the plan, or leave "
-                "it empty.")
+                "it empty. List the ids of tasks you finished in completed_tasks, and any task you could not do "
+                "this turn in blocked_tasks with a reason.")
+    if divergences:
+        tail.append("You have already flagged these divergences on recent turns. Do not keep repeating a known "
+                    "problem; work around it, or say so in divergence:\n- " + "\n- ".join(divergences[-3:]))
     used = sum(len(p) for p in head + tail)
     recent = history[-8:]
     while recent and used + len("\n".join(recent)) > budget // 4:

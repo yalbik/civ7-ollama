@@ -188,7 +188,9 @@ never an unrecorded edit.
   and a *strategist* review (plan is editable, §4.2). One tactical call per
   turn by default; follow-up calls only while end-turn blockers remain.
 - **History:** last K turns' bridge-authored summaries + the current strategy
-  state (§4.2); full snapshots are never retained. Context budget guard:
+  state (§4.2); full snapshots are never retained. The history file
+  (`state/<game-id>-seat<N>.history.json`) is persisted with the strategy
+  state, so a bridge restart keeps the Recent turns view. Context budget guard:
   estimate tokens; if a snapshot would exceed `num_ctx - reserve`, drop
   oldest history first, then visible-map detail — never the strategy state,
   pending decisions, or economy/unit/city essentials.
@@ -202,8 +204,8 @@ A 256k context window is not memory, and a per-turn model with no plan is a
 random action generator. The bridge therefore maintains a **persistent,
 per-instance strategy state** (structured JSON, one per Ollama opponent):
 primary victory, fallback victory, opening plan, tech/civic priority queues,
-settlement targets, war stance, era-score targets, age-transition plan, and
-commitments (e.g. "finish Granary before any district").
+a rolling task chain (`next_tasks`), war stance, era-score targets,
+age-transition plan, and commitments (e.g. "finish Granary before any district").
 
 - **Formed early, before acting:** on turn 1 (and at each age transition),
   a dedicated strategist call sees leader/civ uniques, attributes and
@@ -233,7 +235,16 @@ commitments (e.g. "finish Granary before any district").
 - **Cadence:** strategist review every 10 turns, at every age transition,
   and on trigger. Between reviews the tactical model executes the plan; if
   reality diverges, it must flag the divergence in its action `reason`
-  rather than silently improvising a new strategy.
+  rather than silently improvising a new strategy. The last few divergences
+  are shown back to the model on the next turn; the same divergence flagged
+  three turns in a row forces an early review instead of waiting for the
+  cadence.
+- **Task chain:** the strategist hands down `next_tasks` — a short, ordered,
+  checkable list of steps for the next few turns. Each tactical answer reports
+  `completed_tasks` and `blocked_tasks`; the bridge applies them to the chain
+  and persists it with the strategy state, so tasks survive restarts and are
+  replaced wholesale at each review. A settlement task must name a tile, a
+  river, or the terrain and yields behind it.
 
 ### 4.3 Phase prompts
 
@@ -543,11 +554,12 @@ top of the correctness core, never instead of it.
   re-load after Ollama restart — all without losing the strategy state or
   the open log file.
 - **Strategy state is persisted, not held only in memory:** the bridge
-  writes the per-instance strategy state to `state/<game-id>.json`
-  (next to the log) on every strategist review and plan change. On
-  save/load or game restart it restores that file and re-validates it
-  against the live snapshot; if the file is missing or stale, the
-  strategist re-derives the plan from the snapshot and logs the
+  writes the per-instance strategy state to `state/<game-id>-seat<N>.json`
+  (next to the log) on every strategist review, plan change, and task-chain
+  update, and the bridge-authored turn history to the sibling
+  `*.history.json`. On save/load or game restart it restores those files and
+  re-validates the strategy against the live snapshot; if the file is missing
+  or stale, the strategist re-derives the plan from the snapshot and logs the
   re-derivation prominently. A plan silently forgotten after a reload
   is a defect, not a fallback.
 - **Prompt-injection guard:** snapshot fields that originate in game text

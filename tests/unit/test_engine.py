@@ -13,7 +13,7 @@ from bridge.config import Config
 from bridge.engine import SeatController, SeatLost
 from bridge.logger import GameLog
 from bridge.ollama_client import OllamaUnavailable, Reply
-from bridge.strategy import Strategy, load_strategy, save_strategy
+from bridge.strategy import Strategy, load_history, load_strategy, save_strategy
 from bridge.stub import StubModel
 
 
@@ -170,3 +170,53 @@ def test_saved_plan_is_restored_after_restart(controller: Any) -> None:
     again.play_turn()
     assert "setting long-term strategy" not in model.prompts[0]
     assert "Restored the saved plan" in again.log.path.read_text(encoding="utf-8")
+
+
+def test_task_chain_and_history_survive_a_restart_and_reports_are_applied(controller: Any,
+                                                                           snapshot: dict[str, Any],
+                                                                           decisions: list[dict[str, Any]],
+                                                                           tmp_path: Path) -> None:
+    import json as _json
+    seat, game = controller(Scripted())
+    seat.play_turn()
+    # The stub strategist hands down no tasks, and the history is persisted.
+    assert _json.loads(seat.state_file.read_text())["next_tasks"] == []
+    assert _json.loads(seat.state_file.with_suffix(".history.json").read_text())["history"]
+
+    # A fresh state file and a fresh game at a later turn forces a strategist
+    # call that hands down a chain.
+    seat.state_file = tmp_path / "fresh-plan.json"
+    later = copy.deepcopy(snapshot)
+    later["turn"] = 18
+    seat.game = FakeGame(later, copy.deepcopy(decisions))
+    seat.strategy = None
+    seat._turn = None
+    strategist = _json.dumps({"scores": {c: 5 for c in ["science", "culture", "economic", "military", "score"]},
+                              "primary": "economic", "fallback": "military", "legacy_path": "economic",
+                              "war_stance": "defensive", "opening_plan": [], "tech_priorities": ["Writing"],
+                              "civic_priorities": [], "rationale": "ok",
+                              "engine_evidence": "economic attributes on the leader and civilization",
+                              "legacy_justification": "economic legacy serves the primary victory",
+                              "next_tasks": [{"id": "t1", "text": "Research Writing next"},
+                                             {"id": "t2", "text": "Grow Pārsa onto the flat tile",
+                                              "due_turn": 19}]})
+    seat.model = Scripted(strategist)
+    seat.play_turn()
+    assert [t.id for t in seat.strategy.next_tasks] == ["t1", "t2"]
+
+    # A tactical reply finishes one task and blocks the other; the next
+    # controller reloads the chain and history from disk.
+    tactical = _json.dumps({"choices": {d["key"]: d["default"] for d in decisions},
+                            "summary": "Researching Writing", "divergence": "research drifted to Writing",
+                            "completed_tasks": ["t1"],
+                            "blocked_tasks": [{"id": "t2", "reason": "no growth offered"}]})
+    seat2, game2 = controller(Scripted(tactical))
+    seat2.state_file = seat.state_file
+    seat2.game = FakeGame(later, copy.deepcopy(decisions))
+    seat2._turn = None
+    seat2.play_turn()
+    assert [t.id for t in seat2.strategy.next_tasks] == ["t2"]
+    assert seat2.strategy.next_tasks[0].blocked
+    assert load_history(seat.state_file.with_suffix(".history.json"))
+    log = seat2.log.path.read_text(encoding="utf-8")
+    assert "task t1 done" in log and "research drifted to Writing" in log

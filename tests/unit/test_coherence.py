@@ -57,6 +57,38 @@ def test_war_must_match_the_plan_stance(stance: str, tags: list[str], expected: 
     assert (expected is None and problems == {}) or (expected is not None and expected in problems["d"])
 
 
+def test_growth_prefers_rivers_resources_and_flat_tiles_over_bad_terrain() -> None:
+    growth = decision("population", "Pārsa grew and must place population",
+                      ("Grow onto (44,24) RAINFOREST building Woodcutter", []),
+                      ("Grow onto (44,25) NAVIGABLE_RIVER building Fishing Boat", ["resource"]),
+                      ("Grow onto (44,26) FLAT building Farm", []))
+    assert "NAVIGABLE_RIVER" in check_choices([growth], {"d": "o1"}, PLAN, {})["d"]
+    assert check_choices([growth], {"d": "o2"}, PLAN, {}) == {}
+    assert "NAVIGABLE_RIVER" in check_choices([growth], {"d": "o3"}, PLAN, {})["d"]
+
+    specialists = decision("population", "Pārsa grew and must place population",
+                           ("Add a specialist at (44,24) FLAT", ["specialist"]),
+                           ("Grow onto (44,25) FLAT building Farm", []))
+    assert "growth tile" in check_choices([specialists], {"d": "o1"}, PLAN, {})["d"]
+    assert check_choices([specialists], {"d": "o2"}, PLAN, {}) == {}
+
+
+def test_founding_requires_recommended_or_a_march_and_room() -> None:
+    founding = decision("unit", "SETTLER at (40,20), 2 moves",
+                        ("Found a settlement here (40,20)", ["found"]),
+                        ("March toward recommended site (42,20), 2 tiles away", ["march"]))
+    assert "march" in check_choices([founding], {"d": "o1"}, PLAN, {"settlement_room": 2})["d"]
+    assert check_choices([founding], {"d": "o2"}, PLAN, {"settlement_room": 2}) == {}
+    assert "cap" in check_choices([founding], {"d": "o1"}, PLAN, {"settlement_room": 0})["d"]
+
+
+def test_town_focus_stays_on_growing() -> None:
+    focus = decision("town_focus", "Choose a focus for the town of Pārsa",
+                     ("Keep growing", ["growth"]), ("Build a district", ["project"]))
+    assert "Keep growing" in check_choices([focus], {"d": "o2"}, PLAN, {})["d"]
+    assert check_choices([focus], {"d": "o1"}, PLAN, {}) == {}
+
+
 def test_research_queue_and_suicide_attacks_are_enforced() -> None:
     tech = decision("tech", "Choose", ("Sailing (5 turns)", []), ("Writing (9 turns)", []))
     assert "Writing" in check_choices([tech], {"d": "o1"}, PLAN, {})["d"]

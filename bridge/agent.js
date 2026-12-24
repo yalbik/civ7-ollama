@@ -213,7 +213,7 @@
     const out = { terrain: t };
     if (f) out.feature = f;
     if (r) out.resource = r;
-    if (safe(() => GameplayMap.isRiver(x, y), false)) out.river = true;
+    if (safe(() => GameplayMap.isRiver(x, y), false) || safe(() => GameplayMap.isNavigableRiver(x, y), false)) out.river = true;
     return out;
   };
 
@@ -417,7 +417,7 @@
       const facts = plotFacts(pid, l.x, l.y);
       const improvement = safe(() => text(info('Constructibles', r.ConstructibleTypes[i]).Name), 'improvement');
       out.push({
-        label: `Grow onto (${l.x},${l.y}) ${facts.terrain || ''} ${facts.feature || ''} ${facts.resource ? 'with ' + facts.resource : ''} building ${improvement}`.replace(/\s+/g, ' '),
+        label: `Grow onto (${l.x},${l.y}) ${facts.terrain || ''} ${facts.feature || ''} ${facts.river ? 'NAVIGABLE_RIVER ' : ''}${facts.resource ? 'with ' + facts.resource : ''} building ${improvement}`.replace(/\s+/g, ' '),
         action: { type: 'expand_city', city: c.id, x: l.x, y: l.y }, tags: facts.resource ? ['resource'] : [],
       });
     });
@@ -457,8 +457,13 @@
     if (d.FoundCity && Game.UnitOperations.canStart(u.id, 'UNITOPERATION_FOUND_CITY', INV, false).Success) {
       const spots = safe(() => p.AI.getBestSettleLocationsForSettler(5, here), []) || [];
       const recommended = spots.some((s) => s.location.x === here.x && s.location.y === here.y);
+      const hereFacts = plotFacts(pid, here.x, here.y);
+      const terrain = [hereFacts.terrain, hereFacts.feature, hereFacts.river ? 'NAVIGABLE_RIVER' : null,
+                       hereFacts.resource].filter(Boolean).join(' ');
+      const parts = spots.filter((s) => s.location.x === here.x && s.location.y === here.y)
+        .flatMap((s) => (s.factors || []).map((f) => (f.positive ? '+' : '-') + text(f.title)));
       options.push({
-        label: `Found a settlement here (${here.x},${here.y})${recommended ? ' - a recommended site' : ''}`,
+        label: `Found a settlement here (${here.x},${here.y}) ${terrain}${recommended ? ' - a recommended site' : ''}${parts.length ? ' (' + parts.join('; ') + ')' : ''}`.replace(/\s+/g, ' '),
         action: { type: 'found_city', unit: u.id }, tags: ['found', ...(recommended ? ['recommended'] : [])],
       });
     }
@@ -1009,7 +1014,11 @@
       const args = { Location: inf.PlotIndex, Amount: 1 };
       if (!safe(() => Game.PlayerOperations.canStart(p.id, PlayerOperationTypes.ASSIGN_WORKER, args, false).Success, false)) continue;
       const l = GameplayMap.getLocationFromIndex(inf.PlotIndex);
-      out.push({ label: `Add a specialist at (${l.x},${l.y})`, action: { type: 'add_specialist', city: c.id, args }, tags: ['specialist'] });
+      const facts = plotFacts(p.id, l.x, l.y);
+      const terrain = [facts.terrain, facts.feature, facts.river ? 'NAVIGABLE_RIVER' : null,
+                       facts.resource].filter(Boolean).join(' ');
+      out.push({ label: `Add a specialist at (${l.x},${l.y}) ${terrain}`.replace(/\s+/g, ' '),
+                 action: { type: 'add_specialist', city: c.id, args }, tags: ['specialist'] });
     }
     return out.slice(0, 6);
   };
@@ -1126,7 +1135,7 @@
       }
       if (safe(() => c.Growth.isReadyToPlacePopulation, false)) {
         const places = populationOptions(pid, c);
-        decision(list, `grow_${c.id.id}`, 'population', `${cityName} grew and must place population`, places.concat(c.isTown ? [] : specialistOptions(p, c)), (o) => o.tags.includes('resource'));
+        decision(list, `grow_${c.id.id}`, 'population', `${cityName} grew and must place population`, places.concat(c.isTown ? [] : specialistOptions(p, c)), (o) => o.tags.includes('resource') || o.label.startsWith('Grow onto'));
       }
       if (!c.isTown && (safe(() => c.BuildQueue.getQueue().length, 0) === 0)) {
         const wanted = atWar ? 'military' : units.some((u) => String((info('Units', u.type) || {}).UnitType).includes('SCOUT')) ? 'building' : 'scout';
@@ -1138,7 +1147,7 @@
         const options = [{ label: 'Keep growing', action: { type: 'set_town_focus', city: c.id, name: 'GROWTH', args: { Type: GrowthTypes.EXPAND, ProjectType: ProjectTypes.NO_PROJECT, City: c.id.id } }, tags: ['growth'] }];
         for (const id of (r && r.Projects) || []) {
           const pr = info('Projects', id);
-          if (pr) options.push({ label: `${text(pr.Name)}: ${text(pr.Description)}`, action: { type: 'set_town_focus', city: c.id, name: pr.ProjectType, args: { Type: GrowthTypes.PROJECT, ProjectType: pr.$hash, City: c.id.id } }, tags: [] });
+          if (pr) options.push({ label: `${text(pr.Name)}: ${text(pr.Description)}`, action: { type: 'set_town_focus', city: c.id, name: pr.ProjectType, args: { Type: GrowthTypes.PROJECT, ProjectType: pr.$hash, City: c.id.id } }, tags: ['project'] });
         }
         decision(list, `town_${c.id.id}`, 'town_focus', `Choose a focus for the town of ${cityName}`, options);
       }

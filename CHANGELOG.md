@@ -2,6 +2,14 @@
 
 ## Unreleased (version 1)
 
+- Rolling task chain: the strategist hands down `next_tasks` for the next few turns; the tactical model
+  reports completed and blocked tasks, which the bridge applies and persists with the plan. Divergences
+  are shown back on the next turn, and the same divergence three turns in a row forces an early plan review.
+- Turn history is persisted alongside the plan, so a bridge restart keeps the Recent turns view.
+- Expansion and growth: founding labels now state the site's terrain, river and game factors; growth
+  options name the river; coherence checks prefer recommended sites and marches over founding elsewhere,
+  and rivers, resources and flat tiles over poor terrain. An expansion guide is injected on Opening,
+  Expansion and Development phases.
 - Bridge that plays one Civ VII hotseat seat with a local Ollama model over the game's UI debugger.
 - Mod: hotseat lobby panel for Traditional AI / Ollama, model and thinking level.
 - Persistent victory plan, legal-option menus, coherence checks, fallback ladder, readable per-game logs.

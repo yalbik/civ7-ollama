@@ -144,7 +144,7 @@ Edit `config.json` with Notepad, save, then start a new game:
 | Declare war, offer and accept peace, spend influence, answer other leaders, trade routes | It cannot build its own custom deals |
 | Pantheon, religion, beliefs, missionaries | |
 | Choose its next civilization and dedications between ages, and finish the game | |
-| Keep a long-term plan across turns, ages and reloads | One Ollama opponent per game, no personalities yet |
+| Keep a long-term plan across turns, ages and reloads, with a rolling list of next tasks handed from turn to turn | One Ollama opponent per game, no personalities yet |
 
 The helper window and the log say who won, and if the model's civilization is defeated. After loading a saved
 game, start the helper and keep playing.

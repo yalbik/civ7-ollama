@@ -51,6 +51,23 @@ def _named(label: str, wanted: list[str]) -> bool:
     return any(len(w) > 2 and w.lower() in lowered for w in wanted)
 
 
+# Terrain/feature words in a growth option's label, best first. The agent puts
+# the terrain and feature in the label (e.g. "HILL", "RAINFOREST").
+TERRAIN_RANK = ("NAVIGABLE_RIVER", "COAST", "FLAT", "HILL", "RAINFOREST", "FOREST", "JUNGLE", "DESERT", "TUNDRA", "SNOW")
+
+
+def _is_specialist(label: str) -> bool:
+    lowered = label.lower()
+    return "add a specialist" in lowered or "specialist" in lowered
+
+
+def _terrain_rank(label: str) -> int:
+    for index, word in enumerate(TERRAIN_RANK):
+        if word in label:
+            return index
+    return len(TERRAIN_RANK)
+
+
 def check_choices(
     decisions: list[dict[str, Any]],
     chosen: dict[str, str],
@@ -87,6 +104,14 @@ def check_choices(
             elif any("found" in o.get("tags", []) and "recommended" in o.get("tags", []) for o in options.values()) \
                     and "found" not in tags:
                 problems[key] = "Your settler is on a recommended site; found the settlement now."
+            elif "found" in tags and room is not None and room <= 0:
+                problems[key] = "You are at the settlement cap; do not found another settlement."
+            elif "found" in tags and "recommended" not in tags \
+                    and any("recommended" in o.get("tags", []) for o in options.values()):
+                problems[key] = "A recommended site is offered this turn; found there instead of the other site."
+            elif "found" in tags and room is not None and room > 0 \
+                    and any("march" in o.get("tags", []) for o in options.values()):
+                problems[key] = "A settler march is offered; march toward the recommended site instead of founding here."
         elif kind == "war" and "war" in tags:
             if strategy.war_stance == "defensive":
                 problems[key] = "Your plan's war stance is defensive; do not declare war."
@@ -94,6 +119,22 @@ def check_choices(
                 problems[key] = "Do not declare a surprise war unless your plan is aggressive."
         elif kind == "purchase" and "settler" in tags and room is not None and room <= 0:
             problems[key] = "You are at the settlement cap; do not buy another settler."
+        elif kind == "population":
+            if _is_specialist(label) and any(not _is_specialist(o["label"]) for o in options.values()):
+                problems[key] = ("A growth tile is offered; grow onto it rather than adding a specialist "
+                                 "while the city can still expand.")
+            elif not _is_specialist(label) and len(options) > 1:
+                candidates = [o for o in options.values() if not _is_specialist(o["label"]) and o["key"] != option["key"]]
+                resource_options = [o for o in candidates if "resource" in o.get("tags", [])]
+                other = resource_options[0] if resource_options else None
+                if other is None:
+                    other = next((o for o in candidates if _terrain_rank(o["label"]) < _terrain_rank(label)), None)
+                if other is not None:
+                    problems[key] = (f"Grow onto {other['label'].split(' building')[0]} instead: better terrain "
+                                     "than " + label.split(" building")[0] + ".")
+        elif kind == "town_focus":
+            if "growth" not in tags:
+                problems[key] = "Keep growing while the town can grow; a project needs a reason in the plan."
         elif kind in ("tech", "civic"):
             queue = strategy.tech_priorities if kind == "tech" else strategy.civic_priorities
             preferred = next((o for wanted in queue for o in options.values() if _named(o["label"], [wanted])), None)

@@ -15,7 +15,8 @@ from bridge.config import Config
 from bridge.logger import GameLog
 from bridge.ollama_client import ModelClient, OllamaBadResponse, OllamaTimeout, OllamaUnavailable
 from bridge.snapshot import derived, sanitize
-from bridge.strategy import PATHS, Strategy, load_strategy, review_due, review_trigger, save_strategy
+from bridge.strategy import PATHS, Strategy, divergence_repeated, load_history, load_strategy, review_due, \
+    review_trigger, save_history, save_strategy
 
 DECISION_ORDER = ("age_civ", "legacy", "first_meet", "diplomacy_response", "call_to_arms", "deal", "capture",
                   "capital", "narrative", "war", "city_attack", "government", "policy", "celebration", "pantheon",
@@ -60,6 +61,7 @@ class SeatController:
         self.settle_seconds = settle_seconds
         self.strategy: Strategy | None = None
         self.history: list[str] = []
+        self.divergences: list[str] = []
         self._turn: int | None = None
         self._calls = 0
         self._actions = 0
@@ -98,7 +100,7 @@ class SeatController:
                 done += self._apply(snapshot, decisions, choices)
                 if self.game.status().get("inGame") is False:
                     # Choosing the next civilization can start loading the new age at once.
-                    self.history.append(f"T{snapshot['turn']}: {'; '.join(done) or 'no actions'}")
+                    self._record_turn(snapshot["turn"], done)
                     return True
             result = self.game.end_turn(self.seat)
             if result.get("ok"):
@@ -106,7 +108,7 @@ class SeatController:
                     # The game can silently ignore the request, for example while a unit is still moving.
                     self.log.warning("the game did not register the end of the turn; trying again")
                     continue
-                self.history.append(f"T{snapshot['turn']}: {'; '.join(done) or 'no actions'}")
+                self._record_turn(snapshot["turn"], done)
                 self.log.did("ended the turn")
                 self.game.set_cover("Ollama finished its turn.")
                 return True
@@ -115,6 +117,37 @@ class SeatController:
             self.sleep(self.settle_seconds)
         self.log.warning(f"the turn is still blocked by {self.game.status().get('blocking')}; will try again")
         return False
+
+    def _record_turn(self, turn: int, done: list[str]) -> None:
+        self.history.append(f"T{turn}: {'; '.join(done) or 'no actions'}")
+        self.history = self.history[-12:]
+        save_history(self.state_file.with_suffix(".history.json"), self.history)
+
+    def _record_tasks(self, data: dict[str, Any]) -> None:
+        """Apply the model's completed/blocked task reports to the persisted chain."""
+        if self.strategy is None:
+            return
+        completed = {str(item) for item in data.get("completed_tasks", []) if isinstance(item, str)}
+        blocked = {item.get("id"): item.get("reason", "")
+                   for item in data.get("blocked_tasks", []) if isinstance(item, dict) and item.get("id")}
+        if not completed and not blocked:
+            return
+        changed = False
+        kept: list = []
+        for task in self.strategy.next_tasks:
+            if task.id in completed:
+                self.log.did(f"task {task.id} done: {task.text}")
+                changed = True
+                continue
+            if task.id in blocked:
+                if task.blocked != bool(blocked[task.id]):
+                    task.blocked = True
+                    changed = True
+                self.log.warning(f"task {task.id} blocked: {blocked[task.id] or 'no reason given'}")
+            kept.append(task)
+        self.strategy.next_tasks = kept
+        if changed:
+            save_strategy(self.state_file, self.strategy)
 
     def _turn_completed(self, turn: int) -> bool:
         for _ in range(END_TURN_CHECKS):
@@ -175,6 +208,7 @@ class SeatController:
     def _ensure_strategy(self, snapshot: dict[str, Any], facts: dict[str, Any]) -> None:
         restored = False
         if self.strategy is None:
+            self.history = load_history(self.state_file.with_suffix(".history.json"))
             self.strategy = load_strategy(self.state_file, snapshot)
             if self.strategy:
                 restored = True
@@ -182,12 +216,18 @@ class SeatController:
             elif snapshot["turn"] > 1:
                 self.log.warning("no usable saved plan; deriving a new one from the current position")
         previous = self.strategy
-        if previous and not review_due(previous, snapshot, self.config.game.strategy_review_turns):
+        if previous and not review_due(previous, snapshot, self.config.game.strategy_review_turns,
+                                       self.divergences):
             if restored or len(snapshot["cities"]) > previous.city_count:
                 previous.city_count = len(snapshot["cities"])
                 save_strategy(self.state_file, previous)
             return
         trigger = review_trigger(previous, snapshot) if previous else None
+        repeated = divergence_repeated(self.divergences)
+        if repeated is not None:
+            trigger = trigger or "the same divergence was flagged three turns in a row"
+            self.log.warning(f"reviewing the plan because of repeated divergence: {repeated}")
+        self.divergences = []
         self.strategy = self._strategist(snapshot, facts, previous, trigger)
         save_strategy(self.state_file, self.strategy)
         changed = previous is None or previous.primary != self.strategy.primary
@@ -246,7 +286,7 @@ class SeatController:
             if not self._can_call():
                 break
             user, schema = prompts.tactical_prompt(snapshot, facts, self.strategy, decisions, self.history,
-                                                   violations, self.config.ollama.num_ctx)
+                                                   violations, self.config.ollama.num_ctx, self.divergences)
             data = self._ask(user, schema, self.config.ollama.temperature)
             answered = data.get("choices") if data else None
             if not isinstance(answered, dict):
@@ -260,11 +300,17 @@ class SeatController:
             self.log.said(str(data.get("summary", "")))
             if data.get("divergence"):
                 self.log.line(f"Diverging from plan: {data['divergence']}")
+                self.divergences.append(str(data["divergence"]).strip())
+                self.divergences = self.divergences[-4:]
             if not incoherent and len(missing) * 2 <= len(decisions):
                 break
             if attempt == 0:
                 violations = [f"{k}: {why}" for k, why in problems.items()]
                 self.log.warning("asking again: " + " ".join(violations))
+        if choices:
+            # Task reports apply to the final accepted answer only, not to a
+            # first attempt that was re-asked for incoherence.
+            self._record_tasks(data)
         if not choices:
             self.log.warning("no usable answer from the model; using safe defaults")
             return defaults
