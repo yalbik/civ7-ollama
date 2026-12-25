@@ -193,8 +193,13 @@ class SeatController:
         waiting = False
         while True:
             try:
+                # timeout_seconds 0 = unlimited: an in-flight call is never
+                # cut off. max_turn_seconds still gates starting new calls,
+                # and the call floor keeps a capped call from being instant.
+                timeout = None if self.config.ollama.timeout_seconds <= 0 \
+                    else max(30.0, self._time_left())
                 reply = self.model.chat(prompts.system_prompt(), user, schema, temperature=temperature,
-                                        timeout=max(30.0, self._time_left()))
+                                        timeout=timeout)
                 break
             except OllamaUnavailable as exc:
                 # Default fallback is to wait: never fake a takeover while Ollama is down.

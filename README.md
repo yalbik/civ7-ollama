@@ -228,7 +228,7 @@ Unknown or missing keys are errors that name the key.
 | `ollama.model` | `muse-glimmer-1.5:latest` | exact installed tag; in-game picker writes it |
 | `ollama.num_ctx` | `262144` | do not lower unless the user asks |
 | `ollama.think` | `"xhigh"` | `true`, `false`, `low`, `medium`, `high`, `xhigh`; unsupported → model default + warning |
-| `ollama.keep_alive`, `timeout_seconds` | `30m`, `600` | |
+| `ollama.keep_alive`, `timeout_seconds` | `30m`, `0` | `0` = unlimited: a model call is never cut off mid-generation; `game.max_turn_seconds` still gates starting a new call |
 | `ollama.temperature`, `temperature_strategist` | `0.3`, `0.5` | |
 | `bridge.debugger_host`, `debugger_port`, `poll_seconds` | `127.0.0.1`, `9444`, `0.5` | host must be local |
 | `game.seat` | `1` (= "Player 2") | player ID the bridge drives |

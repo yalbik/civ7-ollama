@@ -83,10 +83,12 @@ class Scripted:
     def __init__(self, *replies: str | Exception) -> None:
         self.replies = list(replies)
         self.prompts: list[str] = []
+        self.timeouts: list[float | None] = []
 
     def chat(self, system: str, user: str, schema: dict[str, Any], *, temperature: float,
-             timeout: float) -> Reply:
+             timeout: float | None) -> Reply:
         self.prompts.append(user)
+        self.timeouts.append(timeout)
         if self.replies:
             reply = self.replies.pop(0)
             if isinstance(reply, Exception):
@@ -115,6 +117,25 @@ def test_plan_is_formed_saved_and_injected_before_any_action(controller: Any) ->
     assert game.ended == 1
     log = seat.log.path.read_text(encoding="utf-8")
     assert "New plan:" in log and "Did: ended the turn" in log and '"choices"' not in log
+
+
+def test_unlimited_timeout_passes_none_to_the_model(controller: Any) -> None:
+    model = Scripted()
+    seat, game = controller(model)
+    assert seat.play_turn()
+    assert model.timeouts and all(t is None for t in model.timeouts)
+
+
+def test_capped_timeout_passes_a_positive_number(config: Config, snapshot: dict[str, Any],
+                                                 decisions: list[dict[str, Any]], tmp_path: Path) -> None:
+    import dataclasses
+
+    capped = dataclasses.replace(config, ollama=dataclasses.replace(config.ollama, timeout_seconds=600))
+    model = Scripted()
+    seat = SeatController(FakeGame(snapshot, decisions), model, capped, GameLog(tmp_path, 1),
+                          tmp_path / "plan.json", sleep=lambda _s: None)
+    assert seat.play_turn()
+    assert model.timeouts and all(isinstance(t, float) and t >= 30.0 for t in model.timeouts)
 
 
 def test_garbage_from_the_model_is_retried_once_then_defaults_end_the_turn(controller: Any) -> None:

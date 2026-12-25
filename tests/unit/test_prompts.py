@@ -147,8 +147,33 @@ def test_system_prompt_always_carries_the_guide(monkeypatch: pytest.MonkeyPatch)
 def test_strategist_prompt_carries_the_guide(snapshot: dict[str, Any]) -> None:
     clean = sanitize(snapshot)
     text, _ = prompts.strategist_prompt(clean, derived(clean), None, None, [])
-    assert "Strategy guide (current 1.5.1 rules" in text
     assert "Dominance" in text or "dominance" in text
+    # The guide rides in the system prompt only; repeating it in the user
+    # prompt would re-pay its prefill on every review.
+    assert "Civilization VII — AI-Targeted Strategy Guide" not in text
+    assert "Civilization VII — AI-Targeted Strategy Guide" in prompts.system_prompt()
+
+
+def test_tactical_prompt_keeps_stable_prefix_first(snapshot: dict[str, Any],
+                                                   decisions: list[dict[str, Any]]) -> None:
+    text, _ = tactical(snapshot, decisions)
+    # Plan and phase are stable across turns; state, history and menus are not.
+    assert text.index("Your plan") < text.index("Phase:") < text.index("Turn 8") \
+        < text.index("T7: moved a scout") < text.index("Decision ")
+
+
+def test_recent_history_is_capped_so_prefill_does_not_grow(snapshot: dict[str, Any],
+                                                           decisions: list[dict[str, Any]]) -> None:
+    clean = sanitize(snapshot)
+    history = [f"T{turn}: did a thing" for turn in range(1, 21)]
+    text, _ = prompts.tactical_prompt(clean, derived(clean), PLAN, decisions, history, [], 262144)
+    assert "T1: did a thing" not in text  # older than the cap
+    assert "T20: did a thing" in text  # newest still shown
+
+
+def test_both_prompts_tell_the_model_to_think_briefly() -> None:
+    assert "Think briefly and decide" in prompts.SYSTEM
+    assert "Think briefly and decide" in prompts.STRATEGIST_TASK
 
 
 def test_prompt_hash_covers_the_guide(monkeypatch: pytest.MonkeyPatch) -> None:

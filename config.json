@@ -5,7 +5,7 @@
     "num_ctx": 262144,
     "think": "xhigh",
     "keep_alive": "30m",
-    "timeout_seconds": 600,
+    "timeout_seconds": 0,
     "temperature": 0.3,
     "temperature_strategist": 0.5
   },

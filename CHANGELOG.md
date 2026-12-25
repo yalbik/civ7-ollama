@@ -2,6 +2,13 @@
 
 ## Unreleased (version 1)
 
+- No more model-call cutoffs: `ollama.timeout_seconds` is now `0` (unlimited) by default, so a slow
+  model (e.g. qwen4:35b-a3b thinking for tens of thousands of tokens) finishes instead of being
+  killed at 600 s; `game.max_turn_seconds` still gates whether a new call may start. Both prompts
+  now instruct the model to think briefly and decide. Prompt caching: the strategy guide no longer
+  repeats inside the strategist user prompt (it already rides in the system prompt), the tactical
+  prompt keeps the stable plan/phase/expansion block first and the volatile state, capped recent
+  turns (last 8) and decision menus last, so the prefix cache survives between turns.
 - 1.5.1 only: the Legacy Path system was removed from the bridge. The plan field is now
   `triumph_focus` (old saved plans migrate on load), the snapshot reports dominance windows and
   victory standings instead of legacy scores, dedication actions are `add_dedication` /

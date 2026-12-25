@@ -11,7 +11,7 @@ from typing import Any
 from bridge.coherence import supported_victories
 from bridge.strategy import CONDITIONS, PATHS, WAR_STANCES, Strategy
 
-PROMPT_VERSION = "1.4"
+PROMPT_VERSION = "1.5"
 GUIDE_PATH = Path(__file__).resolve().parents[1] / "docs" / "civ7-ai-strategy-guide.md"
 GUIDE_FALLBACK = (
     "Strategy guide unavailable: play from the live game data in this prompt. "
@@ -49,6 +49,13 @@ CHARS_PER_TOKEN = 3
 # Ollama enforces the schema but does not show it to the model, so it is repeated in the prompt.
 ANSWER_FORMAT = "Answer with JSON matching this schema, and nothing else:"
 
+# One shared thinking instruction: appended to both prompts so a long think
+# never costs a turn. Rehearsing what the state already says is wasted time.
+THINK_BRIEFLY = ("Think briefly and decide. A short pass through the five steps above is enough; "
+                 "do not re-derive the plan, re-read the guide, or reason about options you would "
+                 "never pick. When a choice is close, pick the one that keeps the plan on track and answer. "
+                 "Thinking longer does not improve the choice, it only delays the turn.")
+
 SYSTEM = """You are the leader of one civilization in Civilization VII, playing against a human and computer opponents.
 Play to win. Do not play for the human and never gift free wins.
 
@@ -77,6 +84,8 @@ Think in this order before answering:
 
 Your answer is JSON matching the requested format, and nothing else."""
 
+SYSTEM += "\n\n" + THINK_BRIEFLY
+
 STRATEGIST_TASK = """You are setting long-term strategy. Score each victory (science, culture, economic, military, score)
 from 0 to 10 against your leader and civilization traits and your surroundings, then commit to a primary and a
 different fallback. Score is a fallback only. Choose the Triumph focus (the attribute family whose Major Triumphs
@@ -101,6 +110,8 @@ city gets a production task in next_tasks. If the settlement count is below the 
 a next task must train one, with a due turn, and a following task must march it. Never leave expansion to
 drift: if a founder is standing next to a recommended site, found it now, even if the site is not perfect.
 The game is not won by waiting for a perfect site; it is won by having settlements."""
+
+STRATEGIST_TASK += "\n\n" + THINK_BRIEFLY
 
 PHASES: dict[str, str] = {
     "Opening": "Priorities: found your first city, scout, first technology and civic.\n"
@@ -269,10 +280,10 @@ def _plan(strategy: Strategy) -> str:
 def strategist_prompt(snapshot: dict[str, Any], facts: dict[str, Any], previous: Strategy | None,
                       trigger: str | None, violations: list[str]) -> tuple[str, dict[str, Any]]:
     tree = snapshot.get("tree", {})
+    # The guide already rides in the system prompt on every call, so it is
+    # not repeated here: repeating it only re-pays its prefill every review.
     parts = [
         STRATEGIST_TASK,
-        "Strategy guide (current 1.5.1 rules; the live game data below wins over this guide):\n"
-        + strategy_guide(),
         render_rules(snapshot),
         render_state(snapshot, facts),
         game_data("Technologies this age: " + _join(tree.get("tech", []))
@@ -358,15 +369,32 @@ def render_decisions(decisions: list[dict[str, Any]]) -> str:
     return game_data("\n\n".join(blocks))
 
 
+# Recent-turns history is capped here: the plan and state carry the durable
+# context, and the cap keeps the prefill from growing turn over turn.
+HISTORY_MAX = 8
+HISTORY_MAX_CHARS = 2_400
+
+
 def tactical_prompt(snapshot: dict[str, Any], facts: dict[str, Any], strategy: Strategy,
                     decisions: list[dict[str, Any]], history: list[str], violations: list[str],
                     num_ctx: int, divergences: list[str] | None = None) -> tuple[str, dict[str, Any]]:
     phase = classify_phase(snapshot, facts)
     budget = max(4_000, (num_ctx - RESERVED_TOKENS) * CHARS_PER_TOKEN)
+    # Stable-first ordering: plan, phase and expansion guide do not change
+    # between turns, so the prefix cache survives; state, history and the
+    # decision menus (the volatile parts) come last, after the stable block.
     head = [_plan(strategy), f"Phase: {phase}.\n{PHASES[phase]}"]
     if phase in ("Expansion", "Opening", "Development") or (facts.get("settlement_room") or 0) > 0:
         head.append(EXPANSION_GUIDE)
-    tail = [render_decisions(decisions)]
+    used = sum(len(p) for p in head)
+    state = render_state(snapshot, facts, budget - used)
+    recent = history[-HISTORY_MAX:]
+    while recent and len("\n".join(recent)) > HISTORY_MAX_CHARS:
+        recent = recent[1:]
+    tail = [state]
+    if recent:
+        tail.append("Recent turns (most recent last):\n" + "\n".join(recent))
+    tail.append(render_decisions(decisions))
     if violations:
         tail.append("Your last answer broke these rules; choose again:\n- " + "\n- ".join(violations))
     tail.append("For every decision give one option key in choices. In summary, say in one or two sentences what "
@@ -376,13 +404,5 @@ def tactical_prompt(snapshot: dict[str, Any], facts: dict[str, Any], strategy: S
     if divergences:
         tail.append("You have already flagged these divergences on recent turns. Do not keep repeating a known "
                     "problem; work around it, or say so in divergence:\n- " + "\n- ".join(divergences[-3:]))
-    used = sum(len(p) for p in head + tail)
-    recent = history[-16:]
-    while recent and used + len("\n".join(recent)) > budget // 4:
-        recent = recent[1:]
-    if recent:
-        head.append("Recent turns:\n" + "\n".join(recent))
-    used = sum(len(p) for p in head + tail)
-    state = render_state(snapshot, facts, budget - used)
     schema = choice_schema(decisions)
-    return _with_format(head + [state] + tail, schema), schema
+    return _with_format(head + tail, schema), schema

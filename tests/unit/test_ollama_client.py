@@ -11,13 +11,15 @@ from tests.fakes.fake_ollama import MODEL, FakeOllama
 
 
 def client_for(config: Config, url: str, **changes: object) -> OllamaClient:
-    return OllamaClient(dataclasses.replace(config.ollama, base_url=url, **changes))  # type: ignore[arg-type]
+    # The fake reports MODEL as installed; pin it so the tests do not depend
+    # on which model the local config.json happens to name.
+    return OllamaClient(dataclasses.replace(config.ollama, base_url=url, model=MODEL, **changes))  # type: ignore[arg-type]
 
 
 def test_missing_model_fails_and_lists_what_is_installed(config: Config) -> None:
     with FakeOllama() as fake:
-        fake.models = ["qwen4:35b-a3b"]
-        with pytest.raises(ModelNotFound, match="qwen4:35b-a3b"):
+        fake.models = ["someone-else:latest"]
+        with pytest.raises(ModelNotFound, match="not installed"):
             client_for(config, fake.url).validate(lambda _m: None)
         assert not fake.requests
 
@@ -48,3 +50,21 @@ def test_malformed_timeout_and_unreachable_are_distinct(config: Config) -> None:
             client.chat("s", "u", {}, temperature=0, timeout=10)
     with pytest.raises(OllamaUnavailable):
         client_for(config, "http://127.0.0.1:9").installed_models()
+
+
+def test_unlimited_timeout_waits_for_a_slow_model(config: Config) -> None:
+    """timeout_seconds 0 means no socket timeout: a slow reply still lands."""
+    with FakeOllama() as fake:
+        client = client_for(config, fake.url, timeout_seconds=0)
+        fake.delay = 1.5
+        assert client.chat("s", "u", {}, temperature=0, timeout=None).content == "{}"
+        # Even a caller-supplied cap is ignored when the config says unlimited.
+        assert client.chat("s", "u", {}, temperature=0, timeout=0.5).content == "{}"
+
+
+def test_capped_timeout_is_the_minimum_of_caller_and_config(config: Config) -> None:
+    with FakeOllama() as fake:
+        client = client_for(config, fake.url, timeout_seconds=60)
+        fake.delay = 1.5
+        with pytest.raises(OllamaTimeout):
+            client.chat("s", "u", {}, temperature=0, timeout=0.5)

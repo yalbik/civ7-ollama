@@ -98,7 +98,11 @@ def parse_config(data: Any, base_dir: Path) -> Config:
     logging = _section(data, "logging", {"dir": (str,), "state_dir": (str,), "log_thinking": (bool,), "debug": (dict,)})
     debug = _section(logging, "debug", {"log_raw_json": (bool,)})
 
-    _positive("ollama", ollama, "num_ctx", "timeout_seconds")
+    # ollama.timeout_seconds may be 0, which means the model call has no cap;
+    # game.max_turn_seconds still gates whether a new call may start.
+    _positive("ollama", ollama, "num_ctx")
+    if ollama["timeout_seconds"] < 0:
+        raise ConfigError("config: 'ollama.timeout_seconds' must be 0 (unlimited) or greater than 0")
     _positive("bridge", bridge, "debugger_port", "poll_seconds")
     _positive("game", game, "max_model_calls_per_turn", "max_actions_per_turn", "max_turn_seconds",
               "strategy_review_turns")
