@@ -34,7 +34,7 @@ def test_unsupported_think_level_uses_model_default_and_warns(config: Config) ->
     assert "xhigh" in warnings[0]
     sent = fake.requests[-1]
     assert sent["model"] == MODEL
-    assert sent["options"] == {"num_ctx": 262144, "temperature": 0.3}
+    assert sent["options"] == {"num_ctx": 131072, "temperature": 0.3}
     assert sent["think"] == "medium"
     assert sent["stream"] is False
 

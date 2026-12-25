@@ -118,7 +118,7 @@ elapsed time, tokens generated, generation speed and prefill time — so slow tu
 diagnosed from the log alone:
 
 ```
-  Turn stats: 96.4s, 8420 tokens generated (87.3 tok/s), prefill 14512 tokens in 12.3s
+  Turn stats: 96.4s, 8420 tokens generated (87.3 tok/s), prefill 14512 tokens in 12.3s (1179.8 tok/s), context 22932/131072 tokens used
 ```
 
 You see the model's thinking, then in plain words what was actually done:
@@ -242,7 +242,7 @@ the open port).
 5. User creates the hotseat lobby. The panel must read "Helper program connected", then the user sets
    Player 2 to Ollama and presses Ready.
 6. After the first model turn verify: the log has `New plan:`, `Thinking:` and `Did: ended the turn`;
-   `ollama ps` shows the model on GPU with CONTEXT `262144`.
+   `ollama ps` shows the model on GPU with CONTEXT `131072`.
 
 ### Configuration contract
 
@@ -252,7 +252,7 @@ Unknown or missing keys are errors that name the key.
 |---|---|---|
 | `ollama.base_url` | `http://127.0.0.1:11434` | must be local |
 | `ollama.model` | `muse-glimmer-1.5:latest` | exact installed tag; in-game picker writes it |
-| `ollama.num_ctx` | `262144` | do not lower unless the user asks |
+| `ollama.num_ctx` | `131072` | do not lower unless the user asks |
 | `ollama.think` | `"xhigh"` | `true`, `false`, `low`, `medium`, `high`, `xhigh`; unsupported → model default + warning. `xhigh` can make some models (notably `qwen4:35b-a3b`) reason forever without answering — prefer `high` unless confirmed; see [Choosing the model](#choosing-the-model) |
 | `ollama.keep_alive`, `timeout_seconds` | `30m`, `0` | `0` = unlimited: a model call is never cut off mid-generation; `game.max_turn_seconds` still gates starting a new call |
 | `ollama.temperature`, `temperature_strategist` | `0.3`, `0.5` | |
@@ -281,7 +281,7 @@ Model settings are read when a game starts and stay fixed for that game.
 - [ ] `Bridge ready` with the intended model
 - [ ] Lobby panel lists installed models and selecting Ollama makes Player 2 human
 - [ ] First model turn ends; log readable; no raw JSON answers in it
-- [ ] `ollama ps`: CONTEXT 262144, GPU
+- [ ] `ollama ps`: CONTEXT 131072, GPU
 - [ ] The human never sees the model's map during the model's turn
 
 ### Tests (developers)

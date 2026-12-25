@@ -73,11 +73,14 @@ class SeatController:
         self._actions = 0
         self._deadline = 0.0
         # Token totals accumulated across this turn's model calls; Ollama
-        # reports per call, so the end-of-turn line sums them.
+        # reports per call, so the end-of-turn line sums them. The peak
+        # tracks the largest single call's prompt + generation, which is
+        # what actually fills the context window.
         self._turn_prompt_tokens = 0
         self._turn_eval_tokens = 0
         self._turn_eval_duration_ns = 0
         self._turn_prefill_duration_ns = 0
+        self._turn_peak_context = 0
         self._identity: str | None = None
 
     def _cover(self, state: str) -> None:
@@ -96,7 +99,8 @@ class SeatController:
         self.log.turn_stats(elapsed=self.clock() - self._turn_started,
                             prompt_tokens=self._turn_prompt_tokens, eval_tokens=self._turn_eval_tokens,
                             eval_duration_ns=self._turn_eval_duration_ns,
-                            prompt_eval_duration_ns=self._turn_prefill_duration_ns)
+                            prompt_eval_duration_ns=self._turn_prefill_duration_ns,
+                            peak_context=self._turn_peak_context, num_ctx=self.config.ollama.num_ctx)
         self._turn_started = 0.0
 
     # ----------------------------------------------------------------- the turn
@@ -115,6 +119,7 @@ class SeatController:
             self._turn_started = self.clock()
             self._turn_prompt_tokens = self._turn_eval_tokens = 0
             self._turn_eval_duration_ns = self._turn_prefill_duration_ns = 0
+            self._turn_peak_context = 0
             self._deadline = self.clock() + self.config.game.max_turn_seconds
             self.log.turn(snapshot["turn"], snapshot.get("age", ""), prompts.classify_phase(snapshot, facts))
         self.log.debug("snapshot", snapshot)
@@ -287,6 +292,8 @@ class SeatController:
         self._turn_eval_tokens += reply.eval_tokens
         self._turn_eval_duration_ns += reply.eval_duration_ns
         self._turn_prefill_duration_ns += reply.prompt_eval_duration_ns
+        self._turn_peak_context = max(self._turn_peak_context,
+                                      reply.prompt_tokens + reply.eval_tokens)
         if not streamed or not reply.thinking:
             # A non-streaming client (or one that sent no thinking chunks)
             # still gets the whole thought logged once, as before.

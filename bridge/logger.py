@@ -89,17 +89,22 @@ class GameLog:
             self._live_open = False
 
     def turn_stats(self, *, elapsed: float, prompt_tokens: int, eval_tokens: int,
-                   eval_duration_ns: int, prompt_eval_duration_ns: int) -> None:
+                   eval_duration_ns: int, prompt_eval_duration_ns: int,
+                   peak_context: int = 0, num_ctx: int | None = None) -> None:
         """One end-of-turn line: wall-clock time and the token tally.
 
         Speeds come from Ollama's own timers (eval / prompt-eval), so the
-        prefill cost stays visible separately from generation. Missing stats
-        (a model that did not report them) show as unknown, not as zero.
+        prefill cost stays visible separately from generation. The context
+        state is the peak single call (prompt + generation) against the
+        configured window. Missing stats (a model that did not report
+        them) show as unknown, not as zero.
         """
         speed = (f"{eval_tokens / (eval_duration_ns / 1e9):.1f} tok/s" if eval_duration_ns else "speed unknown")
         prefill = (f"prefill {prompt_tokens} tokens in {prompt_eval_duration_ns / 1e9:.1f}s"
+                   f" ({prompt_tokens / (prompt_eval_duration_ns / 1e9):.1f} tok/s)"
                    if prompt_eval_duration_ns else "prefill stats unknown")
-        self.line(f"Turn stats: {elapsed:.1f}s, {eval_tokens} tokens generated ({speed}), {prefill}")
+        context = f", context {peak_context}/{num_ctx} tokens used" if num_ctx else ""
+        self.line(f"Turn stats: {elapsed:.1f}s, {eval_tokens} tokens generated ({speed}), {prefill}{context}")
 
     def said(self, text: str) -> None:
         if text.strip():
