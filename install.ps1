@@ -177,5 +177,5 @@ if (Get-Process -Name 'Civ7_*' -ErrorAction SilentlyContinue) {
 if (-not $WhatIfPreference) {
     Write-Host ''
     Write-Host 'Installed. Before each game, start the helper from this folder and leave it open:'
-    Write-Host '  .venv\Scripts\python -m bridge.main --config config.json'
+    Write-Host '  .\Start-Bridge.ps1'
 }

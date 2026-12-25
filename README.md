@@ -64,10 +64,12 @@ Afterwards, start Civ VII and check that **Ollama Opponent** is enabled under **
 Keep Ollama running. In PowerShell, in the project folder:
 
 ```powershell
-.venv\Scripts\python -m bridge.main --config config.json
+.\Start-Bridge.ps1
 ```
 
-It should say `Bridge ready`. **Leave this window open while you play.**
+It checks that Ollama is reachable and the configured model is installed, then starts the helper.
+It should say `Bridge ready`. **Leave this window open while you play.** (The raw equivalent, if you
+prefer: `.venv\Scripts\python -m bridge.main --config config.json`.)
 
 ### 3. Create the game
 
@@ -97,7 +99,14 @@ are fixed for the game once it starts.
 ### Reading the model's reasoning
 
 Each game gets its own file in the `logs` folder inside the project folder, named like
-`ollama-1-20261222-231716.log`. To watch the newest one live:
+`ollama-1-20261222-231716.log`. To watch the newest one live, in its own window:
+
+```powershell
+.\Start-LogWatch.ps1
+```
+
+It picks the most recently modified log for seat 1 (pass `-Seat -1` for any seat) and tails it.
+The raw equivalent:
 
 ```powershell
 Get-Content -Wait -Tail 50 (Get-ChildItem logs\ollama-*.log | Sort-Object LastWriteTime | Select-Object -Last 1)
