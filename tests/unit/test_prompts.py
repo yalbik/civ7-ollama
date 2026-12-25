@@ -157,18 +157,43 @@ def test_strategist_prompt_carries_the_guide(snapshot: dict[str, Any]) -> None:
 def test_tactical_prompt_keeps_stable_prefix_first(snapshot: dict[str, Any],
                                                    decisions: list[dict[str, Any]]) -> None:
     text, _ = tactical(snapshot, decisions)
-    # Plan and phase are stable across turns; state, history and menus are not.
-    assert text.index("Your plan") < text.index("Phase:") < text.index("Turn 8") \
-        < text.index("T7: moved a scout") < text.index("Decision ")
+    # Plan, phase and the append-only history are stable across turns; the
+    # state and decision menus come after them.
+    assert text.index("Your plan") < text.index("Phase:") < text.index("Turns so far") \
+        < text.index("T7: moved a scout") < text.index("Turn 8") < text.index("Decision ")
 
 
-def test_recent_history_is_capped_so_prefill_does_not_grow(snapshot: dict[str, Any],
-                                                           decisions: list[dict[str, Any]]) -> None:
+def test_history_is_append_only_so_the_prefix_cache_survives(snapshot: dict[str, Any],
+                                                             decisions: list[dict[str, Any]]) -> None:
     clean = sanitize(snapshot)
-    history = [f"T{turn}: did a thing" for turn in range(1, 21)]
+    facts = derived(clean)
+    earlier = [f"T{turn}: did a thing" for turn in range(1, 9)]
+    later = earlier + ["T9: founded a city"]
+    text_earlier, _ = prompts.tactical_prompt(clean, facts, PLAN, decisions, earlier, [], 262144)
+    text_later, _ = prompts.tactical_prompt(clean, facts, PLAN, decisions, later, [], 262144)
+    # The history block of the later prompt must extend the earlier one, not
+    # shift it: the earlier block is a byte-identical prefix of the later one.
+    block_earlier = text_earlier.split("Turns so far", 1)[1].split("\n\n", 1)[0]
+    block_later = text_later.split("Turns so far", 1)[1].split("\n\n", 1)[0]
+    assert block_later.startswith(block_earlier)
+    assert block_later[len(block_earlier):] == "\nT9: founded a city"
+    assert text_earlier.index("T8: did a thing") < text_later.index("T9: founded a city")
+
+
+def test_history_window_is_24_turns(snapshot: dict[str, Any], decisions: list[dict[str, Any]]) -> None:
+    clean = sanitize(snapshot)
+    history = [f"T{turn}: did a thing" for turn in range(1, 31)]
     text, _ = prompts.tactical_prompt(clean, derived(clean), PLAN, decisions, history, [], 262144)
-    assert "T1: did a thing" not in text  # older than the cap
-    assert "T20: did a thing" in text  # newest still shown
+    assert "T7: did a thing" in text  # turn 7 is the oldest inside the 24-turn window (7..30)
+    assert "T6: did a thing" not in text  # turn 6 falls out of the window
+    assert "T30: did a thing" in text  # newest still shown
+
+
+def test_strategist_prompt_places_history_before_the_state(snapshot: dict[str, Any]) -> None:
+    clean = sanitize(snapshot)
+    text, _ = prompts.strategist_prompt(clean, derived(clean), None, None, [],
+                                        history=["T7: moved a scout", "T8: grew Pārsa"])
+    assert text.index("Turns so far") < text.index("T8: grew Pārsa") < text.index("Turn 8")
 
 
 def test_both_prompts_tell_the_model_to_think_briefly() -> None:

@@ -139,7 +139,10 @@ class SeatController:
 
     def _record_turn(self, turn: int, done: list[str]) -> None:
         self.history.append(f"T{turn}: {'; '.join(done) or 'no actions'}")
-        self.history = self.history[-12:]
+        # Keep the full 24-turn window (strategy.HISTORY_KEEP): the prompt
+        # block is append-only, so dropping entries early would break the
+        # prefix-cache reuse the ordering is built for.
+        self.history = self.history[-24:]
         save_history(self.state_file.with_suffix(".history.json"), self.history)
 
     def _record_tasks(self, data: dict[str, Any]) -> None:
@@ -295,7 +298,8 @@ class SeatController:
         for _attempt in range(2):
             if not self._can_call():
                 break
-            user, schema = prompts.strategist_prompt(snapshot, facts, previous, trigger, violations)
+            user, schema = prompts.strategist_prompt(snapshot, facts, previous, trigger, violations,
+                                                     history=self.history)
             data = self._ask(user, schema, self.config.ollama.temperature_strategist)
             if data is None:
                 continue

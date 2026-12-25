@@ -11,7 +11,7 @@ from typing import Any
 from bridge.coherence import supported_victories
 from bridge.strategy import CONDITIONS, PATHS, WAR_STANCES, Strategy
 
-PROMPT_VERSION = "1.5"
+PROMPT_VERSION = "1.6"
 GUIDE_PATH = Path(__file__).resolve().parents[1] / "docs" / "civ7-ai-strategy-guide.md"
 GUIDE_FALLBACK = (
     "Strategy guide unavailable: play from the live game data in this prompt. "
@@ -278,13 +278,21 @@ def _plan(strategy: Strategy) -> str:
 
 
 def strategist_prompt(snapshot: dict[str, Any], facts: dict[str, Any], previous: Strategy | None,
-                      trigger: str | None, violations: list[str]) -> tuple[str, dict[str, Any]]:
+                      trigger: str | None, violations: list[str],
+                      history: list[str] | None = None) -> tuple[str, dict[str, Any]]:
     tree = snapshot.get("tree", {})
     # The guide already rides in the system prompt on every call, so it is
     # not repeated here: repeating it only re-pays its prefill every review.
+    # The append-only history sits before the volatile state, so a review
+    # reuses the same cached prefix a tactical turn would.
     parts = [
         STRATEGIST_TASK,
         render_rules(snapshot),
+    ]
+    history_block = _history_block(history or [])
+    if history_block:
+        parts.append(history_block)
+    parts += [
         render_state(snapshot, facts),
         game_data("Technologies this age: " + _join(tree.get("tech", []))
                   + "\nCivics this age: " + _join(tree.get("civic", []))),
@@ -369,10 +377,20 @@ def render_decisions(decisions: list[dict[str, Any]]) -> str:
     return game_data("\n\n".join(blocks))
 
 
-# Recent-turns history is capped here: the plan and state carry the durable
-# context, and the cap keeps the prefill from growing turn over turn.
-HISTORY_MAX = 8
-HISTORY_MAX_CHARS = 2_400
+# History window: 24 turns, append-only. Each turn's block is the previous
+# block plus one line at the end, so Ollama's prefix cache reuses every
+# previous token of it. The block must sit before the volatile state (see
+# tactical_prompt) and must never be trimmed mid-window: dropping old lines
+# or re-sorting would shift every following token and force a full re-prefill.
+# A turn entry is bridge-authored, one line, so 24 turns stays bounded.
+HISTORY_MAX = 24
+
+
+def _history_block(history: list[str]) -> str | None:
+    recent = history[-HISTORY_MAX:]
+    if not recent:
+        return None
+    return "Turns so far (oldest first, most recent last):\n" + "\n".join(recent)
 
 
 def tactical_prompt(snapshot: dict[str, Any], facts: dict[str, Any], strategy: Strategy,
@@ -380,21 +398,18 @@ def tactical_prompt(snapshot: dict[str, Any], facts: dict[str, Any], strategy: S
                     num_ctx: int, divergences: list[str] | None = None) -> tuple[str, dict[str, Any]]:
     phase = classify_phase(snapshot, facts)
     budget = max(4_000, (num_ctx - RESERVED_TOKENS) * CHARS_PER_TOKEN)
-    # Stable-first ordering: plan, phase and expansion guide do not change
-    # between turns, so the prefix cache survives; state, history and the
-    # decision menus (the volatile parts) come last, after the stable block.
+    # Prefix-friendly ordering: plan, phase, expansion guide and the
+    # append-only history do not change between turns (history only gains a
+    # line at the end), so the prefix cache survives; only the state, the
+    # decision menus and the answer format vary, and they come last.
     head = [_plan(strategy), f"Phase: {phase}.\n{PHASES[phase]}"]
     if phase in ("Expansion", "Opening", "Development") or (facts.get("settlement_room") or 0) > 0:
         head.append(EXPANSION_GUIDE)
+    history_block = _history_block(history)
+    if history_block:
+        head.append(history_block)
     used = sum(len(p) for p in head)
-    state = render_state(snapshot, facts, budget - used)
-    recent = history[-HISTORY_MAX:]
-    while recent and len("\n".join(recent)) > HISTORY_MAX_CHARS:
-        recent = recent[1:]
-    tail = [state]
-    if recent:
-        tail.append("Recent turns (most recent last):\n" + "\n".join(recent))
-    tail.append(render_decisions(decisions))
+    tail = [render_state(snapshot, facts, budget - used), render_decisions(decisions)]
     if violations:
         tail.append("Your last answer broke these rules; choose again:\n- " + "\n- ".join(violations))
     tail.append("For every decision give one option key in choices. In summary, say in one or two sentences what "
