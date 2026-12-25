@@ -64,6 +64,25 @@ def test_strategist_sees_live_victory_rules(snapshot: dict[str, Any]) -> None:
     assert schema["properties"]["next_tasks"]["items"]["required"] == ["id", "text"]
 
 
+def test_combat_guide_appears_when_hostiles_are_in_sight(snapshot: dict[str, Any],
+                                                         decisions: list[dict[str, Any]]) -> None:
+    # The fixture has hostile barbarian units in sight, so the guide rides
+    # in the stable head even without a declared war.
+    text, _ = tactical(snapshot, decisions)
+    assert "Terrain decides fights" in text
+    assert "fight, do not freeze" in text
+
+    quiet = {**snapshot, "seen": {**snapshot["seen"], "units": []}, "known": [{**k, "atWar": False} for k in snapshot["known"]]}
+    clean = sanitize(quiet)
+    text, _ = prompts.tactical_prompt(clean, derived(clean), PLAN, decisions, [], [], 262144)
+    assert "Terrain decides fights" not in text
+
+    warring = {**quiet, "known": [{**k, "atWar": k["kind"] == "major"} for k in snapshot["known"]]}
+    clean = sanitize(warring)
+    text, _ = prompts.tactical_prompt(clean, derived(clean), PLAN, decisions, [], [], 262144)
+    assert "Terrain decides fights" in text
+
+
 def test_dominance_window_and_standings_reach_the_tactical_prompt(snapshot: dict[str, Any],
                                                                   decisions: list[dict[str, Any]]) -> None:
     clean = sanitize(snapshot)

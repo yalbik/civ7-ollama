@@ -546,6 +546,30 @@ victory points.
   is legal; never declare surprise wars unless the plan is aggressive
   and the target is worth it; never end a turn with a legal, useful
   unit order unplayed.
+- **Terrain is the combat system.** Hills, forest, rainforest and
+  jungle, and a river crossing, all raise a defender's strength and
+  slow the attacker. A fortified unit on a hill or in forest is a
+  wall: do not melee it with a single unit. Attack it from the flank
+  when your hp advantage covers the terrain, bring a second unit to
+  strike the same target in the same turn, or move onto a defensible
+  tile adjacent to it and strike next turn. Retreat wounded units to
+  hill/forest tiles and fortify there; a wounded unit on a flat tile
+  is a free kill. Ranged units shoot from one tile back and do not
+  move after attacking, so park them on hills and forests, then fire.
+- **Fight the wars you are in.** A "defensive" stance governs starting
+  wars, not finishing them. A hostile unit already at war with you
+  that is weaker than your unit is a lawful, correct target: attack
+  it. Two of your units striking the same target this turn is the
+  normal way to kill it; never let a second unit idle next to a fight
+  it could join, and never leave a military unit on "do nothing"
+  while enemies are in sight. A unit that only fortifies while the
+  enemy advances is a unit that loses the war slowly.
+- **Defend cities first.** A unit within a few tiles of a threatened
+  city belongs there, fortified on a hill or forest tile near the
+  city. Enemy units approaching a city are attacked before distant
+  targets. After taking a settlement, keep a unit on it until it is
+  safe; a captured city that is immediately overrun is a wasted
+  siege.
 
 ## 9. Diplomacy, Independent Powers, espionage
 

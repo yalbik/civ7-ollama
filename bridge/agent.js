@@ -533,8 +533,16 @@
       const occupied = (safe(() => MapUnits.getUnits(s.l.x, s.l.y), []) || []).length > 0 && canSee(pid, s.l.x, s.l.y);
       if (occupied || !canMove(p, u, s.l.x, s.l.y)) continue;
       offered++;
+      const terrainBits = [s.facts.terrain, s.facts.feature, s.facts.river ? 'NAVIGABLE_RIVER' : null, s.facts.resource]
+        .filter(Boolean).join(' ');
+      // A military unit moving next to a hostile it could attack next turn
+      // is an advance, not a retreat: say so, so the model can plan the
+      // strike instead of pulling back to fortify.
+      const adjacentHostile = military(d) ? (safe(() => GameplayMap.getPlotIndicesInRadius(s.l.x, s.l.y, 1), []) || [])
+        .map((i) => GameplayMap.getLocationFromIndex(i)).filter((l) => l && unitsAt(l).some((e) => e.owner !== pid && isHostile(p, e.owner))).length : 0;
       options.push({
-        label: `Move to (${s.l.x},${s.l.y}) ${s.facts.terrain || 'unexplored'} ${s.facts.resource || ''}; ${s.unexplored} unexplored tiles nearby`.replace(/\s+/g, ' '),
+        label: (`Move to (${s.l.x},${s.l.y}) ${terrainBits || 'unexplored'}; ${s.unexplored} unexplored tiles nearby`
+          + (adjacentHostile ? `; ${adjacentHostile} hostile unit(s) in reach next turn` : '')).replace(/\s+/g, ' '),
         action: { type: 'move_unit', unit: u.id, x: s.l.x, y: s.l.y }, tags: ['move'], unexplored: s.unexplored,
       });
     }
@@ -553,6 +561,17 @@
     if (/MISSIONARY|RELIGIOUS|APOSTLE/.test(String(d.UnitType))) return o.tags.includes('spread') || o.tags.includes('mission');
     if (o.tags.includes('great-person')) return true;
     if (String(d.UnitType).includes('SCOUT')) return o.tags.includes('explore') || (o.tags.includes('move') && o.unexplored > 0);
+    if (military(d)) {
+      // A military unit never defaults to standing still. A favorable attack
+      // (healthy, and the target is weaker than the attacker) is the default;
+      // a damaged unit heals; a healthy one with no good attack marches
+      // toward the nearest hostile, and only then fortifies.
+      if (o.tags.includes('attack') && (o.hp || 100) >= 60 && (o.targetHp ?? 999) < (o.hp || 100)) return true;
+      if ((o.hp || 100) < 60 && o.tags.includes('heal')) return true;
+      if (o.tags.includes('march') && o.tags.includes('offensive')) return true;
+      if (o.tags.includes('fortify')) return true;
+      return o.tags.includes('move');
+    }
     return o.tags.includes('heal') || o.tags.includes('fortify') || o.tags.includes('skip');
   };
 
@@ -733,8 +752,17 @@
       const hp = safe(() => u.Health.maxDamage - u.Health.damage);
       const theirs = enemy ? safe(() => enemy.Health.maxDamage - enemy.Health.damage) : null;
       const what = enemy ? unitName(enemy) : 'enemy fortification';
+      // Terrain decides whether this is a good fight: a fortified defender on
+      // a hill or in forest fights much harder than one on a flat tile, and
+      // the attacker's own tile matters for the counterattack.
+      const facts = plotFacts(p.id, l.x, l.y);
+      const defenderTerrain = [facts.terrain, facts.feature].filter(Boolean).join(' ');
+      const hereFacts = plotFacts(p.id, u.location.x, u.location.y);
+      const hereTerrain = [hereFacts.terrain, hereFacts.feature].filter(Boolean).join(' ');
       out.push({
-        label: `ATTACK ${what} at (${l.x},${l.y}); your hp ${hp}${theirs === null ? '' : `, theirs ${theirs}`}`,
+        label: `ATTACK ${what} at (${l.x},${l.y}); your hp ${hp}${theirs === null ? '' : `, theirs ${theirs}`}`
+          + (defenderTerrain ? `; defender on ${defenderTerrain}` : '')
+          + (hereTerrain ? `; you on ${hereTerrain}` : ''),
         action: { type: 'attack', unit: u.id, x: l.x, y: l.y }, tags: ['attack', ...(enemySite ? ['siege'] : [])], hp, targetHp: theirs,
       });
     }
@@ -1446,11 +1474,20 @@
   };
 
   // Clear blockers that no decision covers. Never attacks, declares war or concedes anything.
+  // Each notification id is handled once per turn: a dismiss/activate that
+  // does not clear the blocker must not be re-sent every round, or the turn
+  // loops re-issuing the same dismissal until the bridge gives up.
   A.unstick = (pid) => {
     requireSeat(pid);
     const p = Players.get(pid);
     const log = [];
+    const seen = globalThis.__ollamaUnstickSeen = globalThis.__ollamaUnstickSeen || {};
+    const key = `${pid}:${Game.turn}`;
+    const handled = seen[key] || (seen[key] = new Set());
+    if (Object.keys(seen).length > 4) for (const k of Object.keys(seen)) if (k !== key) delete seen[k];
     for (const n of notificationsOf(pid)) {
+      if (handled.has(n.id)) continue;
+      handled.add(n.id);
       if (n.type.includes('ADVISOR')) {
         safe(() => Game.PlayerOperations.sendRequest(pid, PlayerOperationTypes.VIEWED_ADVISOR_WARNING, { Target: n.id }));
         log.push('read an advisor warning');
@@ -1510,17 +1547,39 @@
     } else if (blocking === 'ASSIGN_NEW_RESOURCES') {
       assignResources(p);
       log.push('assigned resources');
+    } else if (blocking === 'NOTIFICATION_CHOOSE_NARRATIVE_STORY_DIRECTION') {
+      // A story direction needs a real choice, not a dismiss: pick the
+      // first legal direction, or acknowledge when none is offered.
+      const n = narrativeOptions(p);
+      const option = n.options[0];
+      if (option && A.execute(pid, option.action).ok) log.push('narrative: ' + option.label);
+      else if (A.blocking(pid) === blocking) log.push('narrative choice not available');
+    } else if (blocking === 'NEW_POPULATION') {
+      // A growth city that never got a placement still blocks the turn.
+      // Grow onto the first legal plot; the model re-decides growth in the
+      // next decisions pass if the blocker clears.
+      for (const c of p.Cities.getCities()) {
+        if (!safe(() => c.Growth.isReadyToPlacePopulation, false)) continue;
+        const places = populationOptions(pid, c);
+        if (places.length && A.execute(pid, places[0].action).ok) {
+          log.push('grew ' + text(c.name) + ' onto ' + places[0].label);
+          break;
+        }
+      }
     } else if (blocking !== 'NONE') {
       const t = Game.Notifications.getEndTurnBlockingType(pid);
       const id = safe(() => Game.Notifications.findEndTurnBlocking(pid, t));
-      if (id && safe(() => Game.Notifications.canUserDismissNotification(id), false)) {
-        Game.Notifications.dismiss(id);
-        log.push('dismissed ' + blocking);
-      } else if (id) {
-        // Notices such as espionage results only clear when opened; then close what they open.
-        safe(() => Game.Notifications.activate(id));
-        closeInfoScreens();
-        log.push('read ' + blocking);
+      if (id && !handled.has(id)) {
+        handled.add(id);
+        if (safe(() => Game.Notifications.canUserDismissNotification(id), false)) {
+          Game.Notifications.dismiss(id);
+          log.push('dismissed ' + blocking);
+        } else {
+          // Notices such as espionage results only clear when opened; then close what they open.
+          safe(() => Game.Notifications.activate(id));
+          closeInfoScreens();
+          log.push('read ' + blocking);
+        }
       }
     }
     return log;

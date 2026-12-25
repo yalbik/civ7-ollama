@@ -11,7 +11,7 @@ from typing import Any
 from bridge.coherence import supported_victories
 from bridge.strategy import CONDITIONS, PATHS, WAR_STANCES, Strategy
 
-PROMPT_VERSION = "1.6"
+PROMPT_VERSION = "1.7"
 GUIDE_PATH = Path(__file__).resolve().parents[1] / "docs" / "civ7-ai-strategy-guide.md"
 GUIDE_FALLBACK = (
     "Strategy guide unavailable: play from the live game data in this prompt. "
@@ -121,7 +121,8 @@ PHASES: dict[str, str] = {
     "Development": "Priorities: yields for the primary victory, civics and attributes, trade.\n"
                    "DO NOT switch production mid-build, skip the research plan, or churn policies.",
     "Confrontation": "Priorities: answer threats, protect cities, use diplomacy as leverage.\n"
-                     "DO NOT make suicide attacks or open wars the plan does not call for.",
+                     "DO NOT make suicide attacks or open wars the plan does not call for. "
+                     "Fight the wars you are already in; do not freeze while enemies advance.",
     "Age transition": "Priorities: bank Major Triumphs for Dedications, keep your victory engine.\n"
                       "DO NOT switch Triumph focus without a strong reason.",
     "Victory push": "Priorities: convert your strength into victory points and defend the lead.\n"
@@ -129,6 +130,33 @@ PHASES: dict[str, str] = {
     "Endgame defence": "Priorities: hold cities and protect victory infrastructure.\n"
                        "DO NOT trade away anything critical or leave legal moves unplayed.",
 }
+
+COMBAT_GUIDE = """Combat. You are at war or enemies are in sight: fight, do not freeze.
+- Fight when the odds favor you: attack a target with less hp than yours, especially a wounded
+  one. A hostile that is already at war with you is a lawful target; "defensive" means do not
+  START wars, not that you may not finish them. A unit that never attacks just absorbs damage.
+- Never attack with a unit below about 40 hp, or into a stronger defender, when healing or
+  retreating is offered instead. Rest until healed in your territory, not on the front line.
+- Terrain decides fights. A fortified defender on a hill, in forest, rainforest or jungle, or
+  behind a river fights much harder than one on a flat tile. Attack only when your hp advantage
+  covers the terrain, or when a second unit can strike the same target this turn. When the
+  defender is dug in on good terrain, move to a flanking hill or forest tile adjacent to it and
+  attack next turn instead of trading damage now. Retreat a wounded unit to a hill or forest
+  tile and fortify there, not onto a flat tile.
+- Coordinate. Two units striking the same target this turn is the normal way to kill it; do not
+  send one unit into a kill two could finish, and do not let a second unit idle next to a
+  fight it could join. Ranged units shoot from one tile back and do not move after attacking:
+  reposition them onto hills and forests, then fire. Melee units move, then attack.
+- Defend cities. A unit within a few tiles of a threatened city belongs there, fortified on a
+  hill or forest tile near the city, not chasing a distant target. Enemy units approaching a
+  city are attacked first; a city that falls because its defender wandered off is a failure.
+- Siege: fortified districts resist. Bring ranged units and attack the fortification when it
+  is wounded or when your ranged units outnumber the defenders; do not melee a fresh
+  fortification with a single unit. After taking a settlement, keep a unit on it until it is
+  safe.
+- When in doubt between attack and fortify: if the attack is favorable, attack; if it is not,
+  advance to a defensible hill or forest tile next to the enemy and fortify. "Do nothing this
+  turn" is never a combat decision."""
 
 EXPANSION_GUIDE = """Expansion and growth. Decide on terrain and yields, not on habit:
 - Settling is urgent. If a founder is on a recommended site, found it now, even if the site is not perfect.
@@ -156,7 +184,7 @@ EXPANSION_GUIDE = """Expansion and growth. Decide on terrain and yields, not on 
 
 
 def prompt_hash() -> str:
-    text = "\n".join([SYSTEM, STRATEGIST_TASK, ANSWER_FORMAT, EXPANSION_GUIDE,
+    text = "\n".join([SYSTEM, STRATEGIST_TASK, ANSWER_FORMAT, EXPANSION_GUIDE, COMBAT_GUIDE,
                       strategy_guide(), *PHASES.values()])
     return hashlib.sha256(text.encode()).hexdigest()[:10]
 
@@ -405,6 +433,10 @@ def tactical_prompt(snapshot: dict[str, Any], facts: dict[str, Any], strategy: S
     head = [_plan(strategy), f"Phase: {phase}.\n{PHASES[phase]}"]
     if phase in ("Expansion", "Opening", "Development") or (facts.get("settlement_room") or 0) > 0:
         head.append(EXPANSION_GUIDE)
+    # War and threatened cities are the only states that change the combat
+    # rules; the guide rides in the stable head so the prefix cache keeps it.
+    if facts.get("wars") or facts.get("threatened_cities") or (facts.get("hostiles_in_sight") or 0) > 0:
+        head.append(COMBAT_GUIDE)
     history_block = _history_block(history)
     if history_block:
         head.append(history_block)

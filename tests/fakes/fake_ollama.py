@@ -20,7 +20,12 @@ class FakeOllama:
             "thinking": {"values": ["low", "medium", "high"], "default": "medium"},
             "model_info": {"x.context_length": 1_048_576},
         }
-        self.chat_body: bytes = json.dumps({"message": {"content": "{}", "thinking": "hm"}}).encode()
+        self.chat_body: bytes = json.dumps({
+            "message": {"content": "{}", "thinking": "hm"},
+            "prompt_eval_count": 12, "eval_count": 34, "eval_duration": 2_000_000_000,
+            "prompt_eval_duration": 1_000_000_000,
+        }).encode()
+        self.stream_chunks: list[dict[str, Any]] | None = None
         self.delay = 0.0
         self.requests: list[dict[str, Any]] = []
         fake = self
@@ -42,6 +47,13 @@ class FakeOllama:
                     self._send(json.dumps(fake.show).encode())
                     return
                 time.sleep(fake.delay)
+                if request.get("stream") and fake.stream_chunks is not None:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/x-ndjson")
+                    self.end_headers()
+                    for chunk in fake.stream_chunks:
+                        self.wfile.write(json.dumps(chunk).encode() + b"\n")
+                    return
                 self._send(fake.chat_body)
 
             def log_message(self, *_args: object) -> None:

@@ -3,7 +3,7 @@
     "base_url": "http://127.0.0.1:11434",
     "model": "qwen4:35b-a3b",
     "num_ctx": 262144,
-    "think": "xhigh",
+    "think": "high",
     "keep_alive": "30m",
     "timeout_seconds": 0,
     "temperature": 0.3,

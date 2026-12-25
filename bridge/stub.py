@@ -25,5 +25,5 @@ def first_value(schema: dict[str, Any]) -> Any:
 
 class StubModel:
     def chat(self, system: str, user: str, schema: dict[str, Any], *, temperature: float,
-             timeout: float | None) -> Reply:
+             timeout: float | None, on_chunk: Any = None) -> Reply:
         return Reply(content=json.dumps(first_value(schema)), thinking="Stub model: taking the safe default.")

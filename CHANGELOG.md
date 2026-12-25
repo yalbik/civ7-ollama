@@ -2,6 +2,15 @@
 
 ## Unreleased (version 1)
 
+- Playtest fixes: the cover now names the model and the leader/civilization it plays; each turn ends
+  with a stats line (elapsed time, tokens generated, generation speed and prefill time); model
+  thinking streams into the log as it is generated; `unstick` resolves narrative-story-direction
+  and new-population blockers instead of re-dismissing them, and neither the agent nor the engine
+  retries the same blocker more than twice per turn. Combat: a dedicated combat guide rides in the
+  prompt whenever wars or hostiles are in sight, attack options show defender terrain and hp, a
+  favorable attack is now the default for military units, and coherence rejects freezing while a
+  favorable attack is offered. `xhigh` reasoning warns at startup and in the README: some models
+  (notably qwen4:35b-a3b) reason forever without answering at `xhigh`.
 - No more model-call cutoffs: `ollama.timeout_seconds` is now `0` (unlimited) by default, so a slow
   model (e.g. qwen4:35b-a3b thinking for tens of thousands of tokens) finishes instead of being
   killed at 600 s; `game.max_turn_seconds` still gates whether a new call may start. Both prompts

@@ -73,6 +73,13 @@ def _terrain_rank(label: str) -> int:
     return len(TERRAIN_RANK)
 
 
+def _favorable_attack(option: dict[str, Any]) -> bool:
+    """A healthy unit striking a weaker target (the attack the default picks)."""
+    hp = option.get("hp")
+    target_hp = option.get("targetHp")
+    return isinstance(hp, int) and hp >= 60 and isinstance(target_hp, int) and target_hp < hp
+
+
 def check_choices(
     decisions: list[dict[str, Any]],
     chosen: dict[str, str],
@@ -83,6 +90,7 @@ def check_choices(
     problems: dict[str, str] = {}
     room = facts.get("settlement_room")
     threatened = facts.get("threatened_cities") or []
+    at_war = bool(facts.get("wars"))
     for decision in decisions:
         key = decision["key"]
         options = {o["key"]: o for o in decision["options"]}
@@ -109,6 +117,13 @@ def check_choices(
             if "attack" in tags and (option.get("hp") or 100) < RETREAT_HP \
                     and (option.get("targetHp") or 0) >= (option.get("hp") or 0):
                 problems[key] = "That attack is a suicide; heal or retreat instead."
+            elif at_war and any(_favorable_attack(o) for o in options.values()) and "attack" not in tags \
+                    and "heal" not in tags:
+                # A favorable attack is offered and the unit is healthy; a
+                # defensive stance governs starting wars, not finishing them.
+                problems[key] = "A favorable attack is offered; take it instead of freezing."
+            elif at_war and "skip" in tags and not any("heal" in o.get("tags", []) for o in options.values()):
+                problems[key] = "Do not idle a military unit in wartime; advance, fortify or attack."
             elif any("found" in o.get("tags", []) and "recommended" in o.get("tags", []) for o in options.values()) \
                     and "found" not in tags:
                 problems[key] = "Your settler is on a recommended site; found the settlement now."

@@ -28,6 +28,9 @@ ONCE_PER_TURN = ("war", "diplomacy", "purchase", "city_attack")
 OLLAMA_RETRY_SECONDS = 10.0
 MAX_ROUNDS = 8
 END_TURN_CHECKS = 10
+# A blocker that survives two unstick passes is not going to clear by being
+# re-dismissed; re-entering it is what used to restart the turn in a loop.
+UNSTICK_PASSES = 2
 
 
 class Game(Protocol):
@@ -65,19 +68,53 @@ class SeatController:
         self.divergences: list[str] = []
         self._research_seen: dict[str, str | None] = {}
         self._turn: int | None = None
+        self._turn_started = 0.0
         self._calls = 0
         self._actions = 0
         self._deadline = 0.0
+        # Token totals accumulated across this turn's model calls; Ollama
+        # reports per call, so the end-of-turn line sums them.
+        self._turn_prompt_tokens = 0
+        self._turn_eval_tokens = 0
+        self._turn_eval_duration_ns = 0
+        self._turn_prefill_duration_ns = 0
+        self._identity: str | None = None
+
+    def _cover(self, state: str) -> None:
+        """Cover text naming the model and the leader/civilization it plays.
+
+        Built from the first snapshot of the turn and reused for the rest of
+        the turn, so a mid-turn snapshot cannot change the cover mid-sentence.
+        """
+        if self._identity is None:
+            self._identity = f"{self.config.ollama.model} (Ollama)"
+        self.game.set_cover(f"{self._identity} is {state}...")
+
+    def _finish_turn_stats(self) -> None:
+        if not self._turn_started:
+            return
+        self.log.turn_stats(elapsed=self.clock() - self._turn_started,
+                            prompt_tokens=self._turn_prompt_tokens, eval_tokens=self._turn_eval_tokens,
+                            eval_duration_ns=self._turn_eval_duration_ns,
+                            prompt_eval_duration_ns=self._turn_prefill_duration_ns)
+        self._turn_started = 0.0
 
     # ----------------------------------------------------------------- the turn
     def play_turn(self) -> bool:
         """Return True once the turn has been completed."""
-        self.game.take_seat(self.seat, "Ollama is thinking...")
         snapshot = sanitize(self.game.snapshot(self.seat))
+        me = snapshot.get("me", {})
+        if me.get("leader") or me.get("civ"):
+            self._identity = (f"{self.config.ollama.model} ({me.get('leader', '?')} - {me.get('civ', '?')})"
+                              if self.config.ollama.model else f"{me.get('leader', '?')} - {me.get('civ', '?')}")
+        self.game.take_seat(self.seat, f"{self._identity or 'Ollama'} is thinking...")
         facts = derived(snapshot)
         if snapshot["turn"] != self._turn:
             self._turn = snapshot["turn"]
             self._calls = self._actions = 0
+            self._turn_started = self.clock()
+            self._turn_prompt_tokens = self._turn_eval_tokens = 0
+            self._turn_eval_duration_ns = self._turn_prefill_duration_ns = 0
             self._deadline = self.clock() + self.config.game.max_turn_seconds
             self.log.turn(snapshot["turn"], snapshot.get("age", ""), prompts.classify_phase(snapshot, facts))
         self.log.debug("snapshot", snapshot)
@@ -85,6 +122,7 @@ class SeatController:
 
         done: list[str] = []
         self._solved: set[str] = set()
+        self._unstick_tried: dict[str, int] = {}
         for round_number in range(MAX_ROUNDS):
             decisions = self.game.decisions(self.seat)
             if round_number:
@@ -100,14 +138,15 @@ class SeatController:
             if decisions:
                 snapshot = sanitize(self.game.snapshot(self.seat)) if round_number else snapshot
                 facts = derived(snapshot)
-                self.game.set_cover("Ollama is thinking...")
+                self._cover("thinking")
                 choices = self._choose(snapshot, facts, decisions)
-                self.game.set_cover("Ollama is acting...")
+                self._cover("acting")
                 done += self._apply(snapshot, decisions, choices)
                 self._solved.update(choices)
                 if self.game.status().get("inGame") is False:
                     # Choosing the next civilization can start loading the new age at once.
                     self._record_turn(snapshot["turn"], done)
+                    self._finish_turn_stats()
                     return True
             result = self.game.end_turn(self.seat)
             if result.get("ok"):
@@ -117,10 +156,18 @@ class SeatController:
                     continue
                 self._record_turn(snapshot["turn"], done)
                 self.log.did("ended the turn")
-                self.game.set_cover("Ollama finished its turn.")
+                self._finish_turn_stats()
+                self.game.set_cover(f"{self._identity or 'Ollama'} finished its turn.")
                 return True
-            for note in self.game.unstick(self.seat):
-                self.log.did(note)
+            # Unstick, but only a bounded number of passes per blocker for
+            # the whole turn: a notification that survives a pass is not
+            # cleared by dismissing it again, and re-entering it only
+            # restarts the turn.
+            blocking = self.game.status().get("blocking")
+            if blocking not in (None, "NONE") and self._unstick_tried.get(blocking, 0) < UNSTICK_PASSES:
+                self._unstick_tried[blocking] = self._unstick_tried.get(blocking, 0) + 1
+                for note in self.game.unstick(self.seat):
+                    self.log.did(note)
             if round_number >= MAX_ROUNDS - 1:
                 # Last resort: hold every unit and end the turn. The loop must
                 # not outlive this turn; a human can see the log and intervene.
@@ -130,10 +177,12 @@ class SeatController:
                 if result.get("ok") and self._turn_completed(snapshot["turn"]):
                     self._record_turn(snapshot["turn"], done)
                     self.log.did("ended the turn (force-cleared)")
+                    self._finish_turn_stats()
                     return True
             self.sleep(self.settle_seconds)
         self.log.warning(f"the turn is still blocked by {self.game.status().get('blocking')}; "
                          "leaving the turn for the next poll instead of looping")
+        self._finish_turn_stats()
         self._turn = None
         return False
 
@@ -194,6 +243,14 @@ class SeatController:
 
     def _ask(self, user: str, schema: dict[str, Any], temperature: float) -> dict[str, Any] | None:
         waiting = False
+        streamed = False
+
+        def on_chunk(thinking_piece: str, content_piece: str) -> None:
+            nonlocal streamed
+            if thinking_piece:
+                streamed = True
+            self.log.live_thinking(thinking_piece, content_piece)
+
         while True:
             try:
                 # timeout_seconds 0 = unlimited: an in-flight call is never
@@ -201,14 +258,18 @@ class SeatController:
                 # and the call floor keeps a capped call from being instant.
                 timeout = None if self.config.ollama.timeout_seconds <= 0 \
                     else max(30.0, self._time_left())
+                # Stream the thinking into the log as it is generated, so a
+                # long think is watchable instead of a blank wait. Clients
+                # that cannot stream (the stub) ignore on_chunk.
                 reply = self.model.chat(prompts.system_prompt(), user, schema, temperature=temperature,
-                                        timeout=timeout)
+                                        timeout=timeout, on_chunk=on_chunk)
                 break
             except OllamaUnavailable as exc:
                 # Default fallback is to wait: never fake a takeover while Ollama is down.
                 if not waiting:
                     self.log.warning(f"{exc}; waiting for Ollama before ending the turn")
                     waiting = True
+                self.log.finish_live_thinking()
                 self.game.set_cover("Waiting for Ollama. Start the Ollama app to continue.")
                 self.sleep(OLLAMA_RETRY_SECONDS)
                 status = self.game.status()
@@ -217,10 +278,19 @@ class SeatController:
                 self._deadline = self.clock() + self.config.game.max_turn_seconds
             except (OllamaTimeout, OllamaBadResponse) as exc:
                 self._calls += 1
+                self.log.finish_live_thinking()
                 self.log.warning(str(exc))
                 return None
         self._calls += 1
-        self.log.thinking(reply.thinking)
+        self.log.finish_live_thinking()
+        self._turn_prompt_tokens += reply.prompt_tokens
+        self._turn_eval_tokens += reply.eval_tokens
+        self._turn_eval_duration_ns += reply.eval_duration_ns
+        self._turn_prefill_duration_ns += reply.prompt_eval_duration_ns
+        if not streamed or not reply.thinking:
+            # A non-streaming client (or one that sent no thinking chunks)
+            # still gets the whole thought logged once, as before.
+            self.log.thinking(reply.thinking)
         self.log.debug("reply", reply.content)
         try:
             data = json.loads(reply.content)

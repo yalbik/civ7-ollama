@@ -39,6 +39,7 @@ class GameLog:
         stamp = (started or dt.datetime.now()).strftime("%Y%m%d-%H%M%S")
         self.path = directory / f"ollama-{seat}-{stamp}.log"
         self.log_thinking = log_thinking
+        self._live_open = False
         self.debug_path = self.path.with_name(f"ollama-{seat}-{stamp}-debug.jsonl") if log_raw_json else None
 
     def _write(self, text: str) -> None:
@@ -64,6 +65,41 @@ class GameLog:
             return
         indented = "\n".join(f"    {line}" for line in strip_drafted_json(text).strip().splitlines())
         self._write(f"  Thinking:\n{indented}\n")
+
+    def live_thinking(self, thinking_piece: str, content_piece: str) -> None:
+        """Write one generated chunk as it lands, so the thought is watchable.
+
+        Thinking pieces are written indented under a single ``Thinking:``
+        header opened by the first piece; answer content is not echoed
+        (it is logged as ``Says:`` once the call returns). Each write is its
+        own append, so a tail of the file shows the reasoning live.
+        """
+        if not self.log_thinking or not thinking_piece:
+            return
+        if not self._live_open:
+            # One header, then the pieces continue on the same indented
+            # line; a piece's own newlines get re-indented below.
+            self._write("  Thinking:\n    ")
+            self._live_open = True
+        self._write(thinking_piece.replace("\n", "\n    "))
+
+    def finish_live_thinking(self) -> None:
+        if self._live_open:
+            self._write("\n")
+            self._live_open = False
+
+    def turn_stats(self, *, elapsed: float, prompt_tokens: int, eval_tokens: int,
+                   eval_duration_ns: int, prompt_eval_duration_ns: int) -> None:
+        """One end-of-turn line: wall-clock time and the token tally.
+
+        Speeds come from Ollama's own timers (eval / prompt-eval), so the
+        prefill cost stays visible separately from generation. Missing stats
+        (a model that did not report them) show as unknown, not as zero.
+        """
+        speed = (f"{eval_tokens / (eval_duration_ns / 1e9):.1f} tok/s" if eval_duration_ns else "speed unknown")
+        prefill = (f"prefill {prompt_tokens} tokens in {prompt_eval_duration_ns / 1e9:.1f}s"
+                   if prompt_eval_duration_ns else "prefill stats unknown")
+        self.line(f"Turn stats: {elapsed:.1f}s, {eval_tokens} tokens generated ({speed}), {prefill}")
 
     def said(self, text: str) -> None:
         if text.strip():

@@ -87,9 +87,10 @@ are fixed for the game once it starts.
 ### 4. Play
 
 - On your turn, press **Start Turn** and play as usual.
-- On the model's turn a dark screen says **Ollama is thinking**. This hides its map from you. Wait; your
-  **Start Turn** screen appears when it is done. The pause menu is not available on that screen (use
-  **Alt+F4** if you must quit).
+- On the model's turn a dark screen says **\<model\> (\<leader\> - \<civilization\>) is thinking** (or
+  **is acting** while it applies the choices). This hides its map from you. Wait; your **Start Turn**
+  screen appears when it is done. The pause menu is not available on that screen (use **Alt+F4** if you
+  must quit).
 - Do not close the helper window. If Ollama stops, the screen tells you and waits for you to start it again.
   It never ends the model's turn without the model.
 
@@ -100,6 +101,15 @@ Each game gets its own file in the `logs` folder inside the project folder, name
 
 ```powershell
 Get-Content -Wait -Tail 50 (Get-ChildItem logs\ollama-*.log | Sort-Object LastWriteTime | Select-Object -Last 1)
+```
+
+The model's thinking streams into the log as it is generated, so `Get-Content -Wait` shows the
+reasoning live instead of only after the call returns. Each turn also ends with a stats line —
+elapsed time, tokens generated, generation speed and prefill time — so slow turns can be
+diagnosed from the log alone:
+
+```
+  Turn stats: 96.4s, 8420 tokens generated (87.3 tok/s), prefill 14512 tokens in 12.3s
 ```
 
 You see the model's thinking, then in plain words what was actually done:
@@ -124,6 +134,13 @@ thinking, the log says `(drafted its answer here)`.
 Use the box in the lobby, or edit `config.json` with Notepad and change the `"model"` line. The name must
 match `ollama list` exactly. If it is not installed, the helper stops and lists what is; it never switches to
 another model by itself.
+
+> **Warning: `xhigh` reasoning can hang some models.** Some models (notably `qwen4:35b-a3b`) fall
+> into a reasoning death loop at `xhigh`: they think for tens of thousands of tokens and never
+> answer. With `"timeout_seconds": 0` there is no cutoff, so the turn hangs until you intervene.
+> Prefer `"high"` or lower for such models; only use `xhigh` on a model you have confirmed
+> finishes turns. The bridge warns at startup when `xhigh` is set, and the `THINK_BRIEFLY`
+> instruction in the prompt is a guard, not a fix, for models that loop.
 
 ### If your computer is slow or the model does not fit
 
@@ -227,7 +244,7 @@ Unknown or missing keys are errors that name the key.
 | `ollama.base_url` | `http://127.0.0.1:11434` | must be local |
 | `ollama.model` | `muse-glimmer-1.5:latest` | exact installed tag; in-game picker writes it |
 | `ollama.num_ctx` | `262144` | do not lower unless the user asks |
-| `ollama.think` | `"xhigh"` | `true`, `false`, `low`, `medium`, `high`, `xhigh`; unsupported → model default + warning |
+| `ollama.think` | `"xhigh"` | `true`, `false`, `low`, `medium`, `high`, `xhigh`; unsupported → model default + warning. `xhigh` can make some models (notably `qwen4:35b-a3b`) reason forever without answering — prefer `high` unless confirmed; see [Choosing the model](#choosing-the-model) |
 | `ollama.keep_alive`, `timeout_seconds` | `30m`, `0` | `0` = unlimited: a model call is never cut off mid-generation; `game.max_turn_seconds` still gates starting a new call |
 | `ollama.temperature`, `temperature_strategist` | `0.3`, `0.5` | |
 | `bridge.debugger_host`, `debugger_port`, `poll_seconds` | `127.0.0.1`, `9444`, `0.5` | host must be local |

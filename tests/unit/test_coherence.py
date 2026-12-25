@@ -114,3 +114,19 @@ def test_research_queue_and_suicide_attacks_are_enforced() -> None:
 
     attack = decision("unit", "WARRIOR", ("ATTACK", ["attack"]), ("Rest", ["heal"]), hp=20, targetHp=90)
     assert "suicide" in check_choices([attack], {"d": "o1"}, PLAN, {})["d"]
+
+
+def test_favorable_attack_must_be_taken_in_wartime() -> None:
+    attack = decision("unit", "WARRIOR", ("ATTACK", ["attack"]), ("Fortify here and defend", ["fortify"]),
+                      hp=100, targetHp=27)
+    assert "favorable" in check_choices([attack], {"d": "o2"}, PLAN, {"wars": ["Silla"]})["d"]
+    assert check_choices([attack], {"d": "o1"}, PLAN, {"wars": ["Silla"]}) == {}
+    # Not at war: holding position is fine.
+    assert check_choices([attack], {"d": "o2"}, PLAN, {}) == {}
+
+
+def test_military_unit_must_not_idle_in_wartime() -> None:
+    idle = decision("unit", "WARRIOR", ("Do nothing this turn", ["skip"]), ("Fortify here and defend", ["fortify"]))
+    assert "idle" in check_choices([idle], {"d": "o1"}, PLAN, {"wars": ["Silla"]})["d"]
+    assert check_choices([idle], {"d": "o2"}, PLAN, {"wars": ["Silla"]}) == {}
+    assert check_choices([idle], {"d": "o1"}, PLAN, {}) == {}

@@ -37,3 +37,25 @@ def test_debug_file_is_opt_in_and_announced(tmp_path: Path) -> None:
     assert log.debug_path is not None
     assert log.debug_path.name in log.path.read_text(encoding="utf-8")
     assert "choices" in log.debug_path.read_text(encoding="utf-8")
+
+
+def test_live_thinking_streams_under_one_header(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    log.live_thinking("first ", "")
+    log.live_thinking("thought", "")
+    log.live_thinking("", "answer content is not echoed")
+    log.finish_live_thinking()
+    text = log.path.read_text(encoding="utf-8")
+    assert text.count("  Thinking:") == 1
+    assert "    first thought\n" in text
+    assert "answer content" not in text
+
+
+def test_turn_stats_reports_time_tokens_and_speeds(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    log.turn_stats(elapsed=96.4, prompt_tokens=14512, eval_tokens=8420,
+                   eval_duration_ns=96_400_000_000, prompt_eval_duration_ns=12_300_000_000)
+    text = log.path.read_text(encoding="utf-8")
+    assert "Turn stats: 96.4s, 8420 tokens generated" in text
+    assert "87.3 tok/s" in text
+    assert "prefill 14512 tokens in 12.3s" in text

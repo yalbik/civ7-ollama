@@ -28,16 +28,18 @@ class FakeGame:
         self.ignored_end_turns = 0
         self.sent = False
         self.local = 1
+        self.covers: list[str] = []
 
     def status(self) -> dict[str, Any]:
         return {"local": self.local, "active": True, "blocking": self.blocking, "sent": self.sent,
                 "turn": self._snapshot["turn"]}
 
     def take_seat(self, seat: int, message: str) -> dict[str, Any]:
+        self.covers.append(message)
         return {}
 
     def set_cover(self, message: str) -> None:
-        pass
+        self.covers.append(message)
 
     def snapshot(self, seat: int) -> dict[str, Any]:
         return copy.deepcopy(self._snapshot)
@@ -84,17 +86,25 @@ class Scripted:
         self.replies = list(replies)
         self.prompts: list[str] = []
         self.timeouts: list[float | None] = []
+        self.chunks: list[tuple[str, str]] = []
 
     def chat(self, system: str, user: str, schema: dict[str, Any], *, temperature: float,
-             timeout: float | None) -> Reply:
+             timeout: float | None, on_chunk: Any = None) -> Reply:
         self.prompts.append(user)
         self.timeouts.append(timeout)
+        if on_chunk is not None:
+            self.chunks.append(("part one ", ""))
+            on_chunk("part one ", "")
+            on_chunk("part two", "")
         if self.replies:
             reply = self.replies.pop(0)
             if isinstance(reply, Exception):
                 raise reply
-            return Reply(reply, "thinking")
-        return StubModel().chat(system, user, schema, temperature=temperature, timeout=timeout)
+            return Reply(reply, "thinking", prompt_tokens=10, eval_tokens=20,
+                         eval_duration_ns=1_000_000_000, prompt_eval_duration_ns=500_000_000)
+        stubbed = StubModel().chat(system, user, schema, temperature=temperature, timeout=timeout)
+        return Reply(stubbed.content, stubbed.thinking, prompt_tokens=10, eval_tokens=20,
+                     eval_duration_ns=1_000_000_000, prompt_eval_duration_ns=500_000_000)
 
 
 @pytest.fixture
@@ -124,6 +134,47 @@ def test_unlimited_timeout_passes_none_to_the_model(controller: Any) -> None:
     seat, game = controller(model)
     assert seat.play_turn()
     assert model.timeouts and all(t is None for t in model.timeouts)
+
+
+def test_cover_names_the_model_leader_and_civilization(controller: Any, snapshot: dict[str, Any]) -> None:
+    seat, game = controller(Scripted())
+    assert seat.play_turn()
+    leader, civ = snapshot["me"]["leader"], snapshot["me"]["civ"]
+    assert any(f"{leader} - {civ}" in cover and "is thinking" in cover for cover in game.covers)
+    assert any("is acting" in cover for cover in game.covers)
+
+
+def test_turn_end_logs_time_and_token_stats(controller: Any) -> None:
+    seat, game = controller(Scripted())
+    assert seat.play_turn()
+    log = seat.log.path.read_text(encoding="utf-8")
+    assert "Turn stats:" in log
+    assert "tokens generated" in log and "tok/s" in log
+    assert "prefill" in log
+
+
+def test_streaming_thinking_is_logged_once_not_twice(controller: Any) -> None:
+    seat, game = controller(Scripted())
+    assert seat.play_turn()
+    log = seat.log.path.read_text(encoding="utf-8")
+    assert log.count("  Thinking:") >= 1
+    assert log.count("part one part two") >= 1
+
+
+def test_a_blocker_that_survives_unstick_is_not_retried_forever(controller: Any) -> None:
+    seat, game = controller(Scripted())
+    # end_turn keeps refusing and unstick never clears the blocker.
+    game.blocking = "NEW_POPULATION"
+    game.execute = lambda seat, action: {"ok": True, "before": None}  # noqa: E731 -- keeps blocking stuck
+    game.end_turn = lambda seat: {"ok": False, "reason": "NEW_POPULATION"}  # noqa: E731
+
+    def unstick(seat: int) -> list[str]:
+        game.calls.append("unstick")
+        return ["read NEW_POPULATION"]
+
+    game.unstick = unstick  # type: ignore[method-assign]
+    assert not seat.play_turn()
+    assert game.calls.count("unstick") == 2
 
 
 def test_capped_timeout_passes_a_positive_number(config: Config, snapshot: dict[str, Any],
