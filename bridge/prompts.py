@@ -11,7 +11,7 @@ from typing import Any
 from bridge.coherence import supported_victories
 from bridge.strategy import CONDITIONS, PATHS, WAR_STANCES, Strategy
 
-PROMPT_VERSION = "1.7"
+PROMPT_VERSION = "1.8"
 GUIDE_PATH = Path(__file__).resolve().parents[1] / "docs" / "civ7-ai-strategy-guide.md"
 GUIDE_FALLBACK = (
     "Strategy guide unavailable: play from the live game data in this prompt. "
@@ -81,6 +81,11 @@ Think in this order before answering:
 3. Consider the other options and why not.
 4. Decide, using only keys from the menus.
 5. Risk: what could go wrong and what is the fallback.
+
+Write in plain English: full words and complete sentences. Do not abbreviate,
+use shorthand, fragments, or single-letter placeholders. A human reads your
+thinking and summary, so it must read like a clear explanation, not notes to
+yourself.
 
 Your answer is JSON matching the requested format, and nothing else."""
 

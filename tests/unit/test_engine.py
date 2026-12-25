@@ -148,9 +148,10 @@ def test_turn_end_logs_time_and_token_stats(controller: Any) -> None:
     seat, game = controller(Scripted())
     assert seat.play_turn()
     log = seat.log.path.read_text(encoding="utf-8")
-    assert "Turn stats:" in log
-    assert "tokens generated" in log and "tok/s" in log
+    assert "  Turn stats:\n" in log
+    assert "generated:" in log and "tok/s" in log
     assert "prefill" in log
+    assert "context:" in log
 
 
 def test_streaming_thinking_is_logged_once_not_twice(controller: Any) -> None:

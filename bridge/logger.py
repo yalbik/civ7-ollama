@@ -13,6 +13,9 @@ from pathlib import Path
 from typing import Any
 
 _LOOKS_LIKE_JSON = re.compile(r'"[^"\n]*"\s*:')
+# Live-thinking flush size: enough characters for tidy_thinking to rejoin
+# the soft line breaks, small enough that a tail still feels live.
+_LIVE_FLUSH_CHARS = 600
 
 
 def strip_drafted_json(text: str) -> str:
@@ -30,6 +33,38 @@ def strip_drafted_json(text: str) -> str:
                 out += [text[kept:start], "(drafted its answer here)"]
                 kept = index + 1
     return "".join(out) + text[kept:]
+
+
+_LIST_MARKER = re.compile(r"^(?:[-*•]|\d+\.)\s")
+
+
+def tidy_thinking(text: str) -> str:
+    """Reflow raw model thinking into readable paragraphs.
+
+    Models stream one sentence per line and sprinkle bare newlines mid
+    sentence. Collapse soft line breaks into spaces; blank lines and list
+    markers start a new paragraph. The result reads like prose instead of
+    a wall of one-line paragraphs.
+    """
+    paragraphs: list[str] = []
+    current: list[str] = []
+
+    def flush() -> None:
+        if current:
+            paragraphs.append(" ".join(current))
+            current.clear()
+
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        line = raw.strip()
+        if not line:
+            flush()
+        elif _LIST_MARKER.match(line):
+            flush()
+            current.append(line)
+        else:
+            current.append(line)
+    flush()
+    return "\n\n".join(" ".join(p.split()) for p in paragraphs)
 
 
 class GameLog:
@@ -58,40 +93,69 @@ class GameLog:
 
     def turn(self, turn: int, age: str, phase: str) -> None:
         age_name = (age or "").replace("AGE_", "").title()
-        self._write(f"\nTurn {turn} - {age_name} - {phase}  ({dt.datetime.now():%H:%M:%S})\n")
+        self._write(f"\n{'=' * 72}\n"
+                    f"Turn {turn} - {age_name} - {phase}  ({dt.datetime.now():%H:%M:%S})\n"
+                    f"{'=' * 72}\n")
+
+    def _thinking_block(self, text: str) -> str:
+        """One tidy Thinking block: header, then reflowed paragraphs."""
+        tidied = tidy_thinking(strip_drafted_json(text)).strip()
+        if not tidied:
+            return ""
+        body = "\n".join(("    " + line) if line else "" for line in tidied.split("\n"))
+        return f"  Thinking:\n{body}\n"
 
     def thinking(self, text: str) -> None:
         if not self.log_thinking or not text.strip():
             return
-        indented = "\n".join(f"    {line}" for line in strip_drafted_json(text).strip().splitlines())
-        self._write(f"  Thinking:\n{indented}\n")
+        block = self._thinking_block(text)
+        if block:
+            self._write(block)
 
     def live_thinking(self, thinking_piece: str, content_piece: str) -> None:
-        """Write one generated chunk as it lands, so the thought is watchable.
+        """Accumulate generated chunks and flush a tidy block as it grows.
 
-        Thinking pieces are written indented under a single ``Thinking:``
-        header opened by the first piece; answer content is not echoed
-        (it is logged as ``Says:`` once the call returns). Each write is its
-        own append, so a tail of the file shows the reasoning live.
+        Pieces are reflowed by ``_thinking_block`` before they reach the
+        file, so the log never shows the raw one-sentence-per-line stream.
+        Flushing every ``_LIVE_FLUSH_CHARS`` keeps the thought watchable
+        in a tail while still letting ``tidy_thinking`` join the soft line
+        breaks. Answer content is not echoed (it is logged as ``Says:``
+        once the call returns).
         """
         if not self.log_thinking or not thinking_piece:
             return
         if not self._live_open:
-            # One header, then the pieces continue on the same indented
-            # line; a piece's own newlines get re-indented below.
-            self._write("  Thinking:\n    ")
             self._live_open = True
-        self._write(thinking_piece.replace("\n", "\n    "))
+            self._live_buffer: list[str] = []
+            self._live_pending = ""
+            self._live_wrote_header = False
+        self._live_buffer.append(thinking_piece)
+        self._live_pending += thinking_piece
+        if len(self._live_pending) >= _LIVE_FLUSH_CHARS:
+            self._flush_live()
+
+    def _flush_live(self) -> None:
+        if not self._live_open or not self._live_pending:
+            return
+        tidied = tidy_thinking(strip_drafted_json(self._live_pending)).strip()
+        if tidied:
+            body = "\n".join(("    " + line) if line else "" for line in tidied.split("\n"))
+            header = "" if self._live_wrote_header else "  Thinking:\n"
+            self._write(f"{header}{body}\n")
+            self._live_wrote_header = True
+        self._live_pending = ""
 
     def finish_live_thinking(self) -> None:
-        if self._live_open:
-            self._write("\n")
-            self._live_open = False
+        if not self._live_open:
+            return
+        self._flush_live()
+        self._live_open = False
+        self._live_buffer = []
 
     def turn_stats(self, *, elapsed: float, prompt_tokens: int, eval_tokens: int,
                    eval_duration_ns: int, prompt_eval_duration_ns: int,
                    peak_context: int = 0, num_ctx: int | None = None) -> None:
-        """One end-of-turn line: wall-clock time and the token tally.
+        """End-of-turn stats, one labeled line per measure.
 
         Speeds come from Ollama's own timers (eval / prompt-eval), so the
         prefill cost stays visible separately from generation. The context
@@ -103,8 +167,12 @@ class GameLog:
         prefill = (f"prefill {prompt_tokens} tokens in {prompt_eval_duration_ns / 1e9:.1f}s"
                    f" ({prompt_tokens / (prompt_eval_duration_ns / 1e9):.1f} tok/s)"
                    if prompt_eval_duration_ns else "prefill stats unknown")
-        context = f", context {peak_context}/{num_ctx} tokens used" if num_ctx else ""
-        self.line(f"Turn stats: {elapsed:.1f}s, {eval_tokens} tokens generated ({speed}), {prefill}{context}")
+        self.line(f"Turn stats:")
+        self.line(f"  elapsed: {elapsed:.1f}s")
+        self.line(f"  generated: {eval_tokens} tokens ({speed})")
+        self.line(f"  {prefill}")
+        if num_ctx:
+            self.line(f"  context: {peak_context}/{num_ctx} tokens used")
 
     def said(self, text: str) -> None:
         if text.strip():

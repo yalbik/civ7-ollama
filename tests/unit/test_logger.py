@@ -16,7 +16,8 @@ def test_log_is_readable_and_keeps_raw_json_out_unless_asked(tmp_path: Path) -> 
     text = log.path.read_text(encoding="utf-8")
     assert log.path.name.startswith("ollama-1-")
     assert "Turn 3 - Antiquity - Opening" in text
-    assert "    first line\n    second line\n" in text
+    # Soft line breaks are rejoined into one readable paragraph.
+    assert "    first line second line\n" in text
     assert "Did: trained Scout in Pella" in text
     assert "choices" not in text
     assert list(tmp_path.iterdir()) == [log.path]
@@ -51,13 +52,34 @@ def test_live_thinking_streams_under_one_header(tmp_path: Path) -> None:
     assert "answer content" not in text
 
 
-def test_turn_stats_reports_time_tokens_speeds_and_context(tmp_path: Path) -> None:
+def test_live_thinking_flushes_tidy_blocks_before_the_call_returns(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    # Over the flush threshold, so a tidy block lands without finish.
+    log.live_thinking("We need to produce\n" * 40, "")
+    text = log.path.read_text(encoding="utf-8")
+    assert "  Thinking:\n" in text
+    assert "We need to produce We need to produce" in text
+    assert "    We need to produce\n" not in text
+    log.finish_live_thinking()
+
+
+def test_turn_divider_makes_turn_boundaries_visible(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    log.turn(1, "AGE_ANTIQUITY", "Opening")
+    log.turn(2, "AGE_ANTIQUITY", "Opening")
+    text = log.path.read_text(encoding="utf-8")
+    assert text.count("=" * 72) == 4
+    assert "Turn 1 - Antiquity - Opening" in text
+
+
+def test_turn_stats_reports_one_line_per_measure(tmp_path: Path) -> None:
     log = GameLog(tmp_path, 1)
     log.turn_stats(elapsed=96.4, prompt_tokens=14512, eval_tokens=8420,
                    eval_duration_ns=96_400_000_000, prompt_eval_duration_ns=12_300_000_000,
                    peak_context=22932, num_ctx=131072)
     text = log.path.read_text(encoding="utf-8")
-    assert "Turn stats: 96.4s, 8420 tokens generated" in text
-    assert "87.3 tok/s" in text
-    assert "prefill 14512 tokens in 12.3s (1179.8 tok/s)" in text
-    assert "context 22932/131072 tokens used" in text
+    assert "  Turn stats:\n" in text
+    assert "  elapsed: 96.4s" in text
+    assert "  generated: 8420 tokens (87.3 tok/s)" in text
+    assert "  prefill 14512 tokens in 12.3s (1179.8 tok/s)" in text
+    assert "  context: 22932/131072 tokens used" in text
