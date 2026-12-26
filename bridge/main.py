@@ -95,7 +95,7 @@ class Bridge:
             self._say("Waiting for a game to be running.")
             return
         if not status.get("isHotseat") or seat not in status.get("humans", []):
-            self._say(f"This game is not a hotseat game with player {seat + 1} as a human seat; not playing.")
+            self._say(f"This game is not a hotseat game with {self.model_name} as a human seat; not playing.")
             return
         game_id = status["gameId"]
         new_age = status.get("age") != self.age
@@ -114,13 +114,13 @@ class Bridge:
         if status.get("local") == seat and status.get("alive") is False:
             assert self.controller is not None
             if self.game.leave_defeat(seat):
-                self._say(f"Player {seat + 1} has been defeated.")
+                self._say(f"{self.model_name} has been defeated.")
                 if not self.defeated:
                     self.defeated = True
                     self.controller.log.line(f"Defeated on turn {status['turn']}. The Ollama opponent is out of the game.")
             return
         if status.get("local") != seat or not status.get("active") or status.get("sent"):
-            self._say(f"Turn {status['turn']}: waiting for player {seat + 1}'s turn.")
+            self._say(f"Turn {status['turn']}: waiting for {self.model_name}'s turn.")
             return
         assert self.controller is not None
         self._say(f"Turn {status['turn']}: playing.")

@@ -94,12 +94,39 @@ def test_dominance_window_and_standings_reach_the_tactical_prompt(snapshot: dict
     assert "Legacy progress" not in text and "legacyPaths" not in text
 
 
+def test_summary_instruction_scales_with_decision_count(snapshot: dict[str, Any],
+                                                         decisions: list[dict[str, Any]]) -> None:
+    text, _ = tactical(snapshot, decisions)
+    assert "one sentence for a handful of routine decisions" in text
+    assert "up to four for a war, a capture, or a plan change" in text
+    assert "Never leave the summary empty" in text
+
+
 def test_task_chain_and_expansion_guide_reach_the_tactical_prompt(snapshot: dict[str, Any],
                                                                   decisions: list[dict[str, Any]]) -> None:
     text, schema = tactical(snapshot, decisions)
     assert "Next tasks" in text and "[t1] Finish the library" in text
     assert "Expansion and growth" in text and "NAVIGABLE_RIVER" in text
     assert "completed_tasks" in schema["required"] and "blocked_tasks" in schema["required"]
+
+
+def test_events_reach_the_tactical_prompt_and_bad_events_are_dropped(snapshot: dict[str, Any],
+                                                                     decisions: list[dict[str, Any]]) -> None:
+    # The fixture lost a settler and a settlement and was declared on; the
+    # model must be told explicitly instead of guessing.
+    text, _ = tactical(snapshot, decisions)
+    assert "Happened since last turn" in text
+    assert "Your SETTLER at (20,10) was destroyed." in text
+    assert "Your settlement at (31,12) was lost." in text
+    snapshot["events"].append({"kind": "bogus", "text": "SECRET_EVENT"})
+    snapshot["events"].append({"kind": "unit_lost", "text": 42})
+    snapshot["events"].append("not a dict")
+    clean = sanitize(snapshot)
+    assert [e["kind"] for e in clean["events"]] == ["unit_lost", "city_lost", "war_declared"]
+    facts = derived(clean)
+    assert facts["events"][0]["text"] == "Your SETTLER at (20,10) was destroyed."
+    text, _ = prompts.tactical_prompt(clean, facts, PLAN, decisions, [], [], 262144)
+    assert "SECRET_EVENT" not in text
 
 
 def test_campaign_plan_targets_and_done_research_reach_the_tactical_prompt(snapshot: dict[str, Any],

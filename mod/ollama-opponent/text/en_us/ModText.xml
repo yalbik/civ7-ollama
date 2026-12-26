@@ -11,7 +11,7 @@
 			<Text>Ollama opponent</Text>
 		</Row>
 		<Row Tag="LOC_OLLAMA_PANEL_CONTROLLER">
-			<Text>Player {1_Number}</Text>
+			<Text>{1_Model}</Text>
 		</Row>
 		<Row Tag="LOC_OLLAMA_PANEL_TRADITIONAL">
 			<Text>Traditional AI</Text>

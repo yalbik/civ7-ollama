@@ -154,6 +154,24 @@ def test_turn_end_logs_time_and_token_stats(controller: Any) -> None:
     assert "context:" in log
 
 
+def test_session_totals_accumulate_across_turns(controller: Any, snapshot: dict[str, Any],
+                                                decisions: list[dict[str, Any]]) -> None:
+    seat, game = controller(Scripted())
+    assert seat.play_turn()
+    snapshot = {**snapshot, "turn": snapshot["turn"] + 1}
+    game._snapshot = snapshot
+    game.pending = copy.deepcopy(decisions)
+    game.blocking = "CULTURE"
+    game.sent = False
+    assert seat.play_turn()
+    log = seat.log.path.read_text(encoding="utf-8")
+    # First turn: two calls (strategy + tactical). Second turn: one tactical
+    # call, no review due. The scripted model reports 10 prompt / 20 eval
+    # tokens per call, so the totals grow 20/40 then 30/60.
+    assert "  session total: 20 prompt tokens in, 40 tokens generated" in log
+    assert "  session total: 30 prompt tokens in, 60 tokens generated" in log
+
+
 def test_streaming_thinking_is_logged_once_not_twice(controller: Any) -> None:
     seat, game = controller(Scripted())
     assert seat.play_turn()

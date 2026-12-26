@@ -39,6 +39,9 @@ New-NetFirewallRule -DisplayName "Block Civ7 debug ports" -Direction Inbound -Ac
 - Windows, and Civilization VII installed through Steam.
 - Ollama installed.
 - Python 3.11 or newer. Get it from python.org and tick **Add Python to PATH** while installing.
+  A note on this: I hate Python, and I apologize for using it. But for this task it really seemed
+  like the best fit — it has the HTTP, JSON, and subprocess tooling this helper needs out of the
+  box, so the project could be one small program instead of a toolchain. Sorry.
 - About 19 GB of free disk space for the model, and a capable graphics card. A second graphics card for
   Ollama keeps the game smooth.
 - Patience. The model takes about one to three minutes per turn on the test machine, more in late games.
@@ -78,7 +81,8 @@ from outside in hotseat.)
 
 1. In Civ VII choose **Multiplayer → Hotseat**, pick your settings, then **Host Lobby**.
 2. In the lobby, find the **Ollama opponent** box in the bottom right corner.
-3. Set **Player 2** to **Ollama**. Choose a model and thinking level if you like.
+3. Set the row named for your model (for example **qwen4:35b-a3b**) to **Ollama**.
+   Choose a model and thinking level if you like.
 4. Press **Ready**.
 
 You are Player 1. Do not add other human players.
@@ -113,12 +117,17 @@ Get-Content -Wait -Tail 50 (Get-ChildItem logs\ollama-*.log | Sort-Object LastWr
 ```
 
 The model's thinking streams into the log as it is generated, so `Get-Content -Wait` shows the
-reasoning live instead of only after the call returns. Each turn also ends with a stats line —
-elapsed time, tokens generated, generation speed and prefill time — so slow turns can be
-diagnosed from the log alone:
+reasoning live instead of only after the call returns. Each turn also ends with stats — elapsed
+time, tokens generated, generation speed, prefill time, the context state, and the running
+session token total — so slow turns can be diagnosed from the log alone:
 
 ```
-  Turn stats: 96.4s, 8420 tokens generated (87.3 tok/s), prefill 14512 tokens in 12.3s (1179.8 tok/s), context 22932/131072 tokens used
+  Turn stats:
+    elapsed: 96.4s
+    generated: 8420 tokens (87.3 tok/s)
+    prefill 14512 tokens in 12.3s (1179.8 tok/s)
+    context: 22932/131072 tokens used
+    session total: 14512 prompt tokens in, 8420 tokens generated
 ```
 
 You see the model's thinking, then in plain words what was actually done:
@@ -183,7 +192,7 @@ game, start the helper and keep playing.
 | `model '...' is not installed in Ollama` | Run `install.ps1` again, or pick a listed model. |
 | `Waiting for Civilization VII` | Start the game. If it is running, check `AppOptions.txt` does not contain `UIDebugger 0`. |
 | No **Ollama opponent** box in the lobby | Run `install.ps1` again, restart Civ VII, and make sure it is a hotseat lobby. |
-| "not a hotseat game with player 2 as a human seat" | Create the game as in step 3. |
+| "not a hotseat game with the model as a human seat" | Create the game as in step 3. |
 | The game stutters while the model thinks | Ollama is using the same graphics card as the game. |
 | It stopped working after a game update | The debug interface may have changed. Check for a newer version of this project. |
 
@@ -240,7 +249,7 @@ the open port).
 4. `.venv\Scripts\python -m bridge.main --config config.json` — expect `Bridge ready (<model>).`
    Exit code 2 means a config or Ollama error; the message names the key or lists installed models.
 5. User creates the hotseat lobby. The panel must read "Helper program connected", then the user sets
-   Player 2 to Ollama and presses Ready.
+   the row named for the model to Ollama and presses Ready.
 6. After the first model turn verify: the log has `New plan:`, `Thinking:` and `Did: ended the turn`;
    `ollama ps` shows the model on GPU with CONTEXT `131072`.
 
@@ -257,7 +266,7 @@ Unknown or missing keys are errors that name the key.
 | `ollama.keep_alive`, `timeout_seconds` | `30m`, `0` | `0` = unlimited: a model call is never cut off mid-generation; `game.max_turn_seconds` still gates starting a new call |
 | `ollama.temperature`, `temperature_strategist` | `0.3`, `0.5` | |
 | `bridge.debugger_host`, `debugger_port`, `poll_seconds` | `127.0.0.1`, `9444`, `0.5` | host must be local |
-| `game.seat` | `1` (= "Player 2") | player ID the bridge drives |
+| `game.seat` | `1` (shown in the lobby by the model name) | player ID the bridge drives |
 | `game.max_model_calls_per_turn`, `max_actions_per_turn`, `max_turn_seconds` | `3`, `60`, `600` | per-turn caps |
 | `game.strategy_review_turns` | `10` | |
 | `logging.dir`, `state_dir` | `logs`, `state` | relative to the config file |
@@ -279,7 +288,7 @@ Model settings are read when a game starts and stay fixed for that game.
 ### Acceptance checks
 
 - [ ] `Bridge ready` with the intended model
-- [ ] Lobby panel lists installed models and selecting Ollama makes Player 2 human
+- [ ] Lobby panel lists installed models and selecting Ollama makes the model's seat human
 - [ ] First model turn ends; log readable; no raw JSON answers in it
 - [ ] `ollama ps`: CONTEXT 131072, GPU
 - [ ] The human never sees the model's map during the model's turn

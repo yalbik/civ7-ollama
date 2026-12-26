@@ -332,6 +332,20 @@
    "Spada (10 turns) unlocks: Kara I, Gate of All Nations"
   ]
  },
+ "events": [
+  {
+   "kind": "unit_lost",
+   "text": "Your SETTLER at (20,10) was destroyed."
+  },
+  {
+   "kind": "city_lost",
+   "text": "Your settlement at (31,12) was lost."
+  },
+  {
+   "kind": "war_declared",
+   "text": "Xianbei declared war on you."
+  }
+ ],
  "victoryStandings": [
   {
    "type": "VICTORY_MILITARY_MODERN",

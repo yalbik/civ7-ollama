@@ -81,6 +81,10 @@ class SeatController:
         self._turn_eval_duration_ns = 0
         self._turn_prefill_duration_ns = 0
         self._turn_peak_context = 0
+        # Session totals across every turn played by this controller, for
+        # the running tally in the end-of-turn stats.
+        self._session_prompt_tokens = 0
+        self._session_eval_tokens = 0
         self._identity: str | None = None
 
     def _cover(self, state: str) -> None:
@@ -100,7 +104,9 @@ class SeatController:
                             prompt_tokens=self._turn_prompt_tokens, eval_tokens=self._turn_eval_tokens,
                             eval_duration_ns=self._turn_eval_duration_ns,
                             prompt_eval_duration_ns=self._turn_prefill_duration_ns,
-                            peak_context=self._turn_peak_context, num_ctx=self.config.ollama.num_ctx)
+                            peak_context=self._turn_peak_context, num_ctx=self.config.ollama.num_ctx,
+                            session_prompt_tokens=self._session_prompt_tokens,
+                            session_eval_tokens=self._session_eval_tokens)
         self._turn_started = 0.0
 
     # ----------------------------------------------------------------- the turn
@@ -292,6 +298,8 @@ class SeatController:
         self._turn_eval_tokens += reply.eval_tokens
         self._turn_eval_duration_ns += reply.eval_duration_ns
         self._turn_prefill_duration_ns += reply.prompt_eval_duration_ns
+        self._session_prompt_tokens += reply.prompt_tokens
+        self._session_eval_tokens += reply.eval_tokens
         self._turn_peak_context = max(self._turn_peak_context,
                                       reply.prompt_tokens + reply.eval_tokens)
         if not streamed or not reply.thinking:

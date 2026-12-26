@@ -304,6 +304,7 @@
         civic: safe(() => { const n = p.Culture.getTargetNode?.(); const c = p.Culture.getResearching?.(); return nodeName(c) || nodeName(n); }),
       },
       victoryStandings: safe(() => victoryStandings(p), []),
+      events: safe(() => trackEvents(pid, p), []),
       known: metPlayers(pid),
       seen: sightings(pid),
       resources: resourcesNear(pid, cities.map((c) => c.location).concat(units.map((u) => u.location)), 4),
@@ -429,6 +430,83 @@
     const n = safe(() => Game.Notifications.find(id)) || {};
     return { id, raw: n, type: safe(() => Game.Notifications.getTypeName(n.Type), '?'), blocks: !!safe(() => Game.Notifications.getBlocksTurnAdvancement(id), false) };
   });
+
+  // What happened while this seat was not playing: units and settlements
+  // lost, wars declared or ended, new contacts. Without this the model
+  // never learns a settler was killed or a city was taken; it only sees
+  // the unit or city missing and has to guess. Two sources, both safe:
+  // the game's notification queue (each id reported once) and a diff of
+  // the unit/city roster against the previous snapshot, which only fires
+  // when the turn advances, so re-snapshotting within a turn never
+  // re-reports the same loss. Age transitions reset the roster, so they
+  // reseed without events.
+  const EVENT_KINDS = [
+    [/UNIT.*(LOST|DESTROYED|KILLED|DEATH)/, 'unit_lost', 'a unit was destroyed'],
+    [/CITY.*LOST|SETTLEMENT.*LOST|CITY.*CAPTURED_BY/, 'city_lost', 'a settlement was lost'],
+    [/CITY.*CAPTURED|SETTLEMENT.*CAPTURED|CONQUERED/, 'city_gained', 'a settlement was captured'],
+    [/DECLARED_WAR|WAR_DECLARED|WAR_START/, 'war_declared', 'a war was declared'],
+    [/WAR_ENDED|PEACE_TREATY|CEASEFIRE/, 'war_ended', 'a war ended'],
+    [/PLAYER_MET/, 'player_met', 'a new leader was met'],
+  ];
+  const trackEvents = (pid, p) => {
+    const events = [];
+    const seen = globalThis.__ollamaSeenNotes = globalThis.__ollamaSeenNotes || new Set();
+    for (const n of notificationsOf(pid)) {
+      if (seen.has(n.id)) continue;
+      seen.add(n.id);
+      for (const [pattern, kind, label] of EVENT_KINDS) {
+        if (pattern.test(n.type)) { events.push({ kind, text: `${label} (notification: ${n.type})` }); break; }
+      }
+    }
+    if (seen.size > 200) for (const id of [...seen].slice(0, seen.size - 200)) seen.delete(id);
+    const age = safe(() => GameInfo.Ages.lookup(Game.age).AgeType);
+    const units = p.Units.getUnits().map((u) => ({
+      key: `${u.id.owner}:${u.id.id}:${u.id.type}`,
+      label: String(((info('Units', u.type) || {}).UnitType || 'unit')).replace('UNIT_', ''),
+      at: at(u.location),
+    }));
+    const cities = p.Cities.getCities().map((c) => ({ key: `${c.id.owner}:${c.id.id}:${c.id.type}`, at: at(c.location) }));
+    const war = {};
+    for (const o of Players.getAlive()) {
+      if (o.id !== pid) war[o.id] = !!safe(() => p.Diplomacy.isAtWarWith(o.id), false);
+    }
+    const state = globalThis.__ollamaRoster = globalThis.__ollamaRoster || {};
+    const previous = state[pid];
+    if (!previous || previous.turn === Game.turn || previous.age !== age) {
+      // First snapshot, or already diffed this turn, or an age transition:
+      // seed the roster and report nothing.
+      state[pid] = { turn: Game.turn, age, units, cities, war };
+      return events;
+    }
+    if (previous.turn < Game.turn) {
+      const unitKeys = new Set(units.map((u) => u.key));
+      for (const gone of previous.units) {
+        if (!unitKeys.has(gone.key) && gone.at) {
+          events.push({ kind: 'unit_lost', text: `Your ${gone.label} at (${gone.at[0]},${gone.at[1]}) was destroyed.` });
+        }
+      }
+      const cityKeys = new Set(cities.map((c) => c.key));
+      for (const gone of previous.cities) {
+        if (!cityKeys.has(gone.key) && gone.at) {
+          events.push({ kind: 'city_lost', text: `Your settlement at (${gone.at[0]},${gone.at[1]}) was lost.` });
+        }
+      }
+      const previousCityKeys = new Set(previous.cities.map((c) => c.key));
+      for (const fresh of cities) {
+        if (!previousCityKeys.has(fresh.key) && fresh.at) {
+          events.push({ kind: 'city_gained', text: `Your settlement at (${fresh.at[0]},${fresh.at[1]}) was founded or captured.` });
+        }
+      }
+      for (const [other, atWar] of Object.entries(war)) {
+        if (previous.war[other] === atWar) continue;
+        const name = playerName(Number(other));
+        events.push({ kind: atWar ? 'war_declared' : 'war_ended',
+          text: atWar ? `${name} declared war on you.` : `The war with ${name} ended.` });
+      }
+    }
+    state[pid] = { turn: Game.turn, age, units, cities, war };
+    return events;
+  };
 
   const populationOptions = (pid, c) => {
     const r = Game.CityCommands.canStart(c.id, CityCommandTypes.EXPAND, {}, false);

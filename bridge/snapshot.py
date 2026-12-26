@@ -43,11 +43,33 @@ def sanitize(raw: dict[str, Any]) -> dict[str, Any]:
                    if isinstance(c, dict) and not c.get("unexplored")],
     }
     clean["resources"] = _visible(raw.get("resources"), "at", "resource")
+    # Events the agent inferred from the notification queue and the unit/city
+    # diff between turns. Whitelist the shape so a malformed event (and any
+    # text the game put inside one) cannot reach the prompt.
+    clean["events"] = [
+        {"kind": e["kind"], "text": str(e["text"])[:200]}
+        for e in raw.get("events") or []
+        if isinstance(e, dict) and e.get("kind") in ("unit_lost", "city_lost", "city_gained",
+                                                     "war_declared", "war_ended", "player_met", "settlement_lost")
+        and isinstance(e.get("text"), str)
+    ]
     clean["tree"] = _pick(raw.get("tree"), "tech", "civic")
     clean["rules"] = {
         "victories": [_pick(v, "type", "name", "rule") for v in rules.get("victories") or []],
     }
     return clean
+
+
+def _clean_events(raw_events: Any) -> list[dict[str, Any]]:
+    """Keep only well-formed event entries; the text is bridge-authored, not raw game text."""
+    events: list[dict[str, Any]] = []
+    for e in raw_events or []:
+        if not isinstance(e, dict):
+            continue
+        kind, text = e.get("kind"), e.get("text")
+        if isinstance(kind, str) and kind and isinstance(text, str) and text.strip():
+            events.append({"kind": kind, "text": text.strip()[:200]})
+    return events
 
 
 def derived(snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -72,6 +94,7 @@ def derived(snapshot: dict[str, Any]) -> dict[str, Any]:
         "wars": [k["name"] for k in snapshot.get("known", []) if k.get("atWar") and k.get("kind") == "major"],
         "dominance_window": dominance_window(snapshot.get("age"), round(100 * progress[0] / progress[1]) if progress[1] else 0),
         "victory_standings": victory_standings(snapshot),
+        "events": _clean_events(snapshot.get("events")),
     }
 
 

@@ -33,3 +33,9 @@ def test_agent_refuses_unsafe_operations_and_hides_unseen_units() -> None:
     assert out["endTurnRefused"] is False
     assert out["endTurnBlocked"] == "UNITS"
     assert out["turnCompletesSticky"] == 1
+    # Events: the first snapshot only seeds the roster; the next turn's
+    # missing settler is reported once, and notifications report their kind.
+    assert out["seedEvents"] == []
+    assert any(e["kind"] == "unit_lost" and "(20,10)" in e["text"] for e in out["lostEvents"])
+    assert out["lostEventsAgain"] == []
+    assert any(e["kind"] == "city_lost" for e in out["notificationEvents"])

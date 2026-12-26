@@ -36,6 +36,31 @@ def strip_drafted_json(text: str) -> str:
 
 
 _LIST_MARKER = re.compile(r"^(?:[-*•]|\d+\.)\s")
+# Curly dashes and quotes are common in model prose. They render as "â€" junk
+# when a terminal shows the log with the wrong codepage, so normalize them
+# to plain ASCII before the text reaches the file.
+_ASCIIIFY = str.maketrans({
+    "—": " - ", "–": " - ", "―": " - ", "−": "-", "…": "...",
+    "“": '"', "”": '"', "‘": "'", "’": "'", "«": '"', "»": '"',
+    "•": "-", " ": " ", " ": " ", " ": " ",
+})
+# Long paragraphs wrap at this width so a tail looks like prose, not one
+# huge line; blank lines between paragraphs still separate the sections.
+_WRAP = 110
+
+
+def _wrap_paragraph(paragraph: str) -> str:
+    lines: list[str] = []
+    current = ""
+    for word in paragraph.split():
+        if current and len(current) + 1 + len(word) > _WRAP:
+            lines.append(current)
+            current = word
+        else:
+            current = f"{current} {word}" if current else word
+    if current:
+        lines.append(current)
+    return "\n".join(lines)
 
 
 def tidy_thinking(text: str) -> str:
@@ -44,7 +69,8 @@ def tidy_thinking(text: str) -> str:
     Models stream one sentence per line and sprinkle bare newlines mid
     sentence. Collapse soft line breaks into spaces; blank lines and list
     markers start a new paragraph. The result reads like prose instead of
-    a wall of one-line paragraphs.
+    a wall of one-line paragraphs. Long paragraphs wrap at ``_WRAP``
+    columns so a terminal tail stays readable.
     """
     paragraphs: list[str] = []
     current: list[str] = []
@@ -64,7 +90,7 @@ def tidy_thinking(text: str) -> str:
         else:
             current.append(line)
     flush()
-    return "\n\n".join(" ".join(p.split()) for p in paragraphs)
+    return "\n\n".join(_wrap_paragraph(" ".join(p.translate(_ASCIIIFY).split())) for p in paragraphs)
 
 
 class GameLog:
@@ -115,7 +141,7 @@ class GameLog:
     def live_thinking(self, thinking_piece: str, content_piece: str) -> None:
         """Accumulate generated chunks and flush a tidy block as it grows.
 
-        Pieces are reflowed by ``_thinking_block`` before they reach the
+        Pieces are reflowed by ``tidy_thinking`` before they reach the
         file, so the log never shows the raw one-sentence-per-line stream.
         Flushing every ``_LIVE_FLUSH_CHARS`` keeps the thought watchable
         in a tail while still letting ``tidy_thinking`` join the soft line
@@ -127,34 +153,48 @@ class GameLog:
         if not self._live_open:
             self._live_open = True
             self._live_buffer: list[str] = []
-            self._live_pending = ""
             self._live_wrote_header = False
         self._live_buffer.append(thinking_piece)
-        self._live_pending += thinking_piece
-        if len(self._live_pending) >= _LIVE_FLUSH_CHARS:
+        if len("".join(self._live_buffer)) >= _LIVE_FLUSH_CHARS:
             self._flush_live()
 
-    def _flush_live(self) -> None:
-        if not self._live_open or not self._live_pending:
+    def _flush_live(self, final: bool = False) -> None:
+        if not self._live_open:
             return
-        tidied = tidy_thinking(strip_drafted_json(self._live_pending)).strip()
+        pending = "".join(self._live_buffer)
+        if not final:
+            # Hold back the partial line at the end of the stream: flushing
+            # it now would split a sentence across flushes ("...Mason\n
+            # ry, ...") and leave a stray newline in the middle of a word.
+            # The next flush carries it with the rest of its line.
+            cut = pending.rfind("\n")
+            if cut < 0:
+                return
+            pending, tail = pending[:cut + 1], pending[cut + 1:]
+            if not tail.strip():
+                self._live_buffer = []
+            else:
+                self._live_buffer = [tail]
+        else:
+            self._live_buffer = []
+        tidied = tidy_thinking(strip_drafted_json(pending)).strip()
         if tidied:
             body = "\n".join(("    " + line) if line else "" for line in tidied.split("\n"))
             header = "" if self._live_wrote_header else "  Thinking:\n"
             self._write(f"{header}{body}\n")
             self._live_wrote_header = True
-        self._live_pending = ""
 
     def finish_live_thinking(self) -> None:
         if not self._live_open:
             return
-        self._flush_live()
+        self._flush_live(final=True)
         self._live_open = False
         self._live_buffer = []
 
     def turn_stats(self, *, elapsed: float, prompt_tokens: int, eval_tokens: int,
                    eval_duration_ns: int, prompt_eval_duration_ns: int,
-                   peak_context: int = 0, num_ctx: int | None = None) -> None:
+                   peak_context: int = 0, num_ctx: int | None = None,
+                   session_prompt_tokens: int = 0, session_eval_tokens: int = 0) -> None:
         """End-of-turn stats, one labeled line per measure.
 
         Speeds come from Ollama's own timers (eval / prompt-eval), so the
@@ -173,10 +213,13 @@ class GameLog:
         self.line(f"  {prefill}")
         if num_ctx:
             self.line(f"  context: {peak_context}/{num_ctx} tokens used")
+        if session_prompt_tokens or session_eval_tokens:
+            self.line(f"  session total: {session_prompt_tokens} prompt tokens in, "
+                      f"{session_eval_tokens} tokens generated")
 
     def said(self, text: str) -> None:
         if text.strip():
-            self.line(f"Says: {text.strip()[:400]}")
+            self.line(f"Says: {tidy_thinking(text)}")
 
     def did(self, text: str) -> None:
         self.line(f"Did: {text}")

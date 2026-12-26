@@ -11,7 +11,7 @@ from typing import Any
 from bridge.coherence import supported_victories
 from bridge.strategy import CONDITIONS, PATHS, WAR_STANCES, Strategy
 
-PROMPT_VERSION = "1.8"
+PROMPT_VERSION = "1.9"
 GUIDE_PATH = Path(__file__).resolve().parents[1] / "docs" / "civ7-ai-strategy-guide.md"
 GUIDE_FALLBACK = (
     "Strategy guide unavailable: play from the live game data in this prompt. "
@@ -252,6 +252,12 @@ def render_state(snapshot: dict[str, Any], facts: dict[str, Any], budget: int | 
         "Victory standings (only what the game reported): " + _join(
             [f"{k}: rank {v['rank']}, score {v['score']}" for k, v in facts.get("victory_standings", {}).items()]),
     ]
+    # Events are bridge-detected (notification queue + unit/city diff), so
+    # they are the model's only reliable way to learn that a unit or city
+    # was lost while it was not playing. They sit in the core, before any
+    # budget trimming, because a loss is the most important thing to know.
+    if facts.get("events"):
+        core.append("Happened since last turn: " + _join([e["text"] for e in facts["events"]]))
     extras = [
         "Met players: " + _join(list(known_names.values())),
         "Foreign units in sight: " + _join([
@@ -449,10 +455,13 @@ def tactical_prompt(snapshot: dict[str, Any], facts: dict[str, Any], strategy: S
     tail = [render_state(snapshot, facts, budget - used), render_decisions(decisions)]
     if violations:
         tail.append("Your last answer broke these rules; choose again:\n- " + "\n- ".join(violations))
-    tail.append("For every decision give one option key in choices. In summary, say in one or two sentences what "
-                "you are doing this turn and why. In divergence, say how reality no longer fits the plan, or leave "
-                "it empty. List the ids of tasks you finished in completed_tasks, and any task you could not do "
-                "this turn in blocked_tasks with a reason.")
+    tail.append("For every decision give one option key in choices. In summary, write a short report of this turn "
+                "in plain English for a human reading the log: one sentence for a handful of routine decisions, "
+                "two or three when there is a decision worth explaining, up to four for a war, a capture, or a "
+                "plan change. Name what you actually did and why, in full sentences with no abbreviations. "
+                "Never leave the summary empty and never repeat your thinking word for word. In divergence, say "
+                "how reality no longer fits the plan, or leave it empty. List the ids of tasks you finished in "
+                "completed_tasks, and any task you could not do this turn in blocked_tasks with a reason.")
     if divergences:
         tail.append("You have already flagged these divergences on recent turns. Do not keep repeating a known "
                     "problem; work around it, or say so in divergence:\n- " + "\n- ".join(divergences[-3:]))

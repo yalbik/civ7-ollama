@@ -83,3 +83,58 @@ def test_turn_stats_reports_one_line_per_measure(tmp_path: Path) -> None:
     assert "  generated: 8420 tokens (87.3 tok/s)" in text
     assert "  prefill 14512 tokens in 12.3s (1179.8 tok/s)" in text
     assert "  context: 22932/131072 tokens used" in text
+
+
+def test_turn_stats_shows_session_totals(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    log.turn_stats(elapsed=10.0, prompt_tokens=100, eval_tokens=50,
+                   eval_duration_ns=1_000_000_000, prompt_eval_duration_ns=100_000_000,
+                   session_prompt_tokens=12345, session_eval_tokens=6789)
+    text = log.path.read_text(encoding="utf-8")
+    assert "  session total: 12345 prompt tokens in, 6789 tokens generated" in text
+
+
+def test_thinking_is_ascii_fied_and_wrapped(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    long_sentence = ("Wait — the settler is exposed. " * 10).strip()
+    log.thinking(long_sentence + " — pick o3.")
+    text = log.path.read_text(encoding="utf-8")
+    assert "—" not in text and "â€" not in text
+    assert "Wait - the settler is exposed." in text
+    body = [ln for ln in text.splitlines() if ln.startswith("    ")]
+    # Wrapped at 110 columns plus the indent, so a tail never shows one
+    # huge line, and no word is ever split across lines.
+    assert body and all(len(ln) <= 114 for ln in body)
+
+
+def test_live_flush_holds_back_a_partial_line(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    # Over the flush threshold with no newline yet, then a chunk ending
+    # mid-word, then the rest of the word. The flush must not write the
+    # partial word alone; it waits for the completed line.
+    log.live_thinking("word " * 150, "")
+    log.live_thinking("Mas", "")
+    log.live_thinking("on here.\n", "")
+    log.finish_live_thinking()
+    text = log.path.read_text(encoding="utf-8")
+    assert "Mason here." in text
+    assert not any(ln.strip() == "Mas" for ln in text.splitlines())
+    assert text.count("  Thinking:") == 1
+
+
+def test_said_reflows_and_normalizes(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    log.said("Found the city — keep the scout\nmoving north.")
+    text = log.path.read_text(encoding="utf-8")
+    assert "  Says: Found the city - keep the scout moving north.\n" in text
+
+
+def test_live_thinking_never_leaves_a_stray_newline_between_chunks(tmp_path: Path) -> None:
+    log = GameLog(tmp_path, 1)
+    # Simulate chunks arriving one sentence per chunk, each over the flush
+    # threshold only once, with a newline inside the chunk text.
+    for piece in ["I will pick o3 for the settler. ", "March toward (20,10), ", "nine tiles away.\n", "Next, research."]:
+        log.live_thinking(piece, "")
+    log.finish_live_thinking()
+    text = log.path.read_text(encoding="utf-8")
+    assert "    I will pick o3 for the settler. March toward (20,10), nine tiles away. Next, research." in text
