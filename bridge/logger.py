@@ -44,23 +44,6 @@ _ASCIIIFY = str.maketrans({
     "“": '"', "”": '"', "‘": "'", "’": "'", "«": '"', "»": '"',
     "•": "-", " ": " ", " ": " ", " ": " ",
 })
-# Long paragraphs wrap at this width so a tail looks like prose, not one
-# huge line; blank lines between paragraphs still separate the sections.
-_WRAP = 110
-
-
-def _wrap_paragraph(paragraph: str) -> str:
-    lines: list[str] = []
-    current = ""
-    for word in paragraph.split():
-        if current and len(current) + 1 + len(word) > _WRAP:
-            lines.append(current)
-            current = word
-        else:
-            current = f"{current} {word}" if current else word
-    if current:
-        lines.append(current)
-    return "\n".join(lines)
 
 
 def tidy_thinking(text: str) -> str:
@@ -69,8 +52,8 @@ def tidy_thinking(text: str) -> str:
     Models stream one sentence per line and sprinkle bare newlines mid
     sentence. Collapse soft line breaks into spaces; blank lines and list
     markers start a new paragraph. The result reads like prose instead of
-    a wall of one-line paragraphs. Long paragraphs wrap at ``_WRAP``
-    columns so a terminal tail stays readable.
+    a wall of one-line paragraphs. No fixed width is applied: the terminal
+    wraps the lines itself, so the log file keeps one line per paragraph.
     """
     paragraphs: list[str] = []
     current: list[str] = []
@@ -90,7 +73,7 @@ def tidy_thinking(text: str) -> str:
         else:
             current.append(line)
     flush()
-    return "\n\n".join(_wrap_paragraph(" ".join(p.translate(_ASCIIIFY).split())) for p in paragraphs)
+    return "\n\n".join(" ".join(p.translate(_ASCIIIFY).split()) for p in paragraphs)
 
 
 class GameLog:

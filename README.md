@@ -109,8 +109,10 @@ Each game gets its own file in the `logs` folder inside the project folder, name
 .\Start-LogWatch.ps1
 ```
 
-It picks the most recently modified log for seat 1 (pass `-Seat -1` for any seat) and tails it.
-The raw equivalent:
+It picks the most recently modified log for seat 1 (pass `-Seat -1` for any seat) and tails it,
+colourising the display for readability — turn dividers and the header stand out, thinking is
+dimmed, warnings are red, and actions and stats have their own colours. The log file itself
+stays plain text; pass `-NoColor` to print it verbatim. The raw equivalent:
 
 ```powershell
 Get-Content -Wait -Tail 50 (Get-ChildItem logs\ollama-*.log | Sort-Object LastWriteTime | Select-Object -Last 1)
@@ -249,7 +251,7 @@ the open port).
 4. `.venv\Scripts\python -m bridge.main --config config.json` — expect `Bridge ready (<model>).`
    Exit code 2 means a config or Ollama error; the message names the key or lists installed models.
 5. User creates the hotseat lobby. The panel must read "Helper program connected", then the user sets
-   the row named for the model to Ollama and presses Ready.
+   the Player 2 row to Ollama, picks the model and thinking level, and presses Ready.
 6. After the first model turn verify: the log has `New plan:`, `Thinking:` and `Did: ended the turn`;
    `ollama ps` shows the model on GPU with CONTEXT `131072`.
 
@@ -266,7 +268,7 @@ Unknown or missing keys are errors that name the key.
 | `ollama.keep_alive`, `timeout_seconds` | `30m`, `0` | `0` = unlimited: a model call is never cut off mid-generation; `game.max_turn_seconds` still gates starting a new call |
 | `ollama.temperature`, `temperature_strategist` | `0.3`, `0.5` | |
 | `bridge.debugger_host`, `debugger_port`, `poll_seconds` | `127.0.0.1`, `9444`, `0.5` | host must be local |
-| `game.seat` | `1` (shown in the lobby by the model name) | player ID the bridge drives |
+| `game.seat` | `1` (shown in the lobby as "Player 2") | player ID the bridge drives |
 | `game.max_model_calls_per_turn`, `max_actions_per_turn`, `max_turn_seconds` | `3`, `60`, `600` | per-turn caps |
 | `game.strategy_review_turns` | `10` | |
 | `logging.dir`, `state_dir` | `logs`, `state` | relative to the config file |

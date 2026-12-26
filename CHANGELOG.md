@@ -4,13 +4,17 @@
 
 - Log polish and loss detection: streamed thinking no longer splits words across flush boundaries
   (the partial line is held back), curly dashes and quotes are normalized to plain ASCII so the log
-  never shows `â€` junk, thinking paragraphs wrap at 110 columns, and the model now writes a proper
-  1-4 sentence turn summary scaled by how much it decided. The agent tracks what happened while
-  the seat was not playing (notification queue plus a unit/city roster diff) and the prompt gains
-  a "Happened since last turn" section, so a destroyed settler or a captured settlement is reported
-  explicitly instead of guessed from a missing unit. End-of-turn stats now include the session
-  prompt/generated token totals. The Ollama seat is named by its model name in the console, the
-  lobby panel, and the README instead of "Player 2".
+  never shows `â€` junk, and the model now writes a proper 1-4 sentence turn summary scaled by how
+  much it decided. The agent tracks what happened while the seat was not playing (notification queue
+  plus a unit/city roster diff) and the prompt gains a "Happened since last turn" section, so a
+  destroyed settler or a captured settlement is reported explicitly instead of guessed from a
+  missing unit. End-of-turn stats now include the session prompt/generated token totals. The
+  Ollama seat is named by its model name in the console and the README.
+- Log display: thinking is no longer wrapped at a fixed width; each paragraph stays on one line
+  and the terminal wraps it. `Start-LogWatch.ps1` colourises the tail for display only (turn
+  dividers bold gray, thinking dimmed, warnings red, actions green, stats cyan); the log file
+  itself stays plain text, and `-NoColor` prints it verbatim. The Game Setup lobby panel again
+  labels the seat "Player N" (the model is still picked in the Model row below it).
 - Playtest fixes: the cover now names the model and the leader/civilization it plays; each turn ends
   with a stats line (elapsed time, tokens generated, generation speed and prefill time); model
   thinking streams into the log as it is generated; `unstick` resolves narrative-story-direction

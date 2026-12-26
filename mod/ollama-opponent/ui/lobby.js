@@ -56,9 +56,10 @@
     title.style.cssText = 'font-size:1.4rem;margin-bottom:0.75rem;';
     title.textContent = Locale.compose('LOC_OLLAMA_PANEL_TITLE');
     panel.appendChild(title);
-    // The seat is named for the model the helper is running, not "Player 2".
+    // The controller row is always labelled "Player N" (the seat number);
+    // the model the helper is running is picked in the Model row below.
     const controller = row(panel, 'ollama-controller',
-      Locale.compose('LOC_OLLAMA_PANEL_CONTROLLER', (host() || {}).model || 'Ollama'));
+      Locale.compose('LOC_OLLAMA_PANEL_CONTROLLER', String(seat + 1)));
     const model = row(panel, 'ollama-model', Locale.compose('LOC_OLLAMA_PANEL_MODEL'));
     const thinking = row(panel, 'ollama-thinking', Locale.compose('LOC_OLLAMA_PANEL_THINKING'));
     const status = document.createElement('div');
@@ -100,8 +101,8 @@
       if (!panel.isConnected) return;
       const h = host();
       if (Date.now() >= pendingUntil) {
-        if (controller.childNodes[0].textContent !== ((h || {}).model || 'Ollama')) {
-          controller.childNodes[0].textContent = Locale.compose('LOC_OLLAMA_PANEL_CONTROLLER', (h || {}).model || 'Ollama');
+        if (controller.childNodes[0].textContent !== `Player ${seat + 1}`) {
+          controller.childNodes[0].textContent = Locale.compose('LOC_OLLAMA_PANEL_CONTROLLER', String(seat + 1));
         }
         shownController = Configuration.getPlayer(seat).isHuman ? 1 : 0;
         setItems(controller, [Locale.compose('LOC_OLLAMA_PANEL_TRADITIONAL'), Locale.compose('LOC_OLLAMA_PANEL_OLLAMA')],

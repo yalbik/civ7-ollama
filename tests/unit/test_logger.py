@@ -60,6 +60,9 @@ def test_live_thinking_flushes_tidy_blocks_before_the_call_returns(tmp_path: Pat
     assert "  Thinking:\n" in text
     assert "We need to produce We need to produce" in text
     assert "    We need to produce\n" not in text
+    # Soft breaks are rejoined, but no width is imposed: one paragraph
+    # comes out as one long line.
+    assert len([ln for ln in text.splitlines() if ln.startswith("    ")]) == 1
     log.finish_live_thinking()
 
 
@@ -94,7 +97,7 @@ def test_turn_stats_shows_session_totals(tmp_path: Path) -> None:
     assert "  session total: 12345 prompt tokens in, 6789 tokens generated" in text
 
 
-def test_thinking_is_ascii_fied_and_wrapped(tmp_path: Path) -> None:
+def test_thinking_is_ascii_fied_and_left_unwrapped(tmp_path: Path) -> None:
     log = GameLog(tmp_path, 1)
     long_sentence = ("Wait — the settler is exposed. " * 10).strip()
     log.thinking(long_sentence + " — pick o3.")
@@ -102,9 +105,9 @@ def test_thinking_is_ascii_fied_and_wrapped(tmp_path: Path) -> None:
     assert "—" not in text and "â€" not in text
     assert "Wait - the settler is exposed." in text
     body = [ln for ln in text.splitlines() if ln.startswith("    ")]
-    # Wrapped at 110 columns plus the indent, so a tail never shows one
-    # huge line, and no word is ever split across lines.
-    assert body and all(len(ln) <= 114 for ln in body)
+    # No fixed width is imposed: one long line per paragraph, and the
+    # terminal wraps it itself.
+    assert len(body) == 1 and len(body[0]) > 114
 
 
 def test_live_flush_holds_back_a_partial_line(tmp_path: Path) -> None:
